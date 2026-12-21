@@ -2739,7 +2739,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
     // ---------------------------------------------------------------- theme picker
 
     private void buildThemes(List<TermView.Row> rows, List<TermView.Img> imgs) {
-        pageHeader(rows, imgs, "COLOR THEME", "Pick a look. Default: dark orange");
+        pageHeader(rows, imgs, "COLOR THEME", "Pick a look. Default: " + HrlTheme.DEFAULT);
         List<TermView.Row> c = new ArrayList<>();
         c.add(new TermView.Row());
         for (final HrlTheme t : HrlTheme.ALL) {

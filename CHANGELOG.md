@@ -1,5 +1,9 @@
 # PocketRecon changelog
 
+## 1.0.1
+
+- Red is now the default color theme. If you already picked a theme, it stays; change it any time in CONFIG 2 Color theme.
+
 ## 1.0.0
 
 First public release. A Hamer Radio Labs app from Bub's Garage.
