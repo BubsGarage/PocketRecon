@@ -1,0 +1,18 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# release signing: never commit these
+keystore.properties
+*.jks
+*.keystore
+*.apk
+
+# the IEEE vendor list is downloaded by tools/update-oui.sh at build time
+app/src/main/assets/oui.csv
