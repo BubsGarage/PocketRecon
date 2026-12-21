@@ -33,6 +33,12 @@ public class Device {
     /** Decoded hints from the raw data, e.g. "findmy-airtag-away" (see ScanService.decodeApple). */
     public final HashSet<String> tags = new HashSet<>();
 
+    /** Drone Remote ID data, when this radio is a drone broadcasting it (else null). */
+    RemoteId.Info rid;
+    /** What a sensor says about itself (label to text), from Sensors.decode; null if nothing. */
+    java.util.LinkedHashMap<String, String> readings;
+    long readingsAt;
+
     // set by Signatures.classify()
     public List<String> sigs = new ArrayList<>();   // matched rule names
     public List<String> cats = new ArrayList<>();   // categories (empty = Unknown)

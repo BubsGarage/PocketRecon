@@ -20,10 +20,15 @@ r("Tile","Trackers","ble","service:FEED","service:FEEC","name=Tile")
 r("Chipolo","Trackers","ble","word:Chipolo")
 r("Pebblebee","Trackers","ble","word:Pebblebee")
 r("moto tag","Trackers","ble","name*moto tag")
-r("Tracker alert beacon","Trackers","ble","service:FCB2")
+# Google Find Hub tags and the shared Apple/Google tracker format both say whether the owner is near
+r("Google Find Hub tag away from its owner","Trackers","ble","tag:findhub-away")
+r("Google Find Hub tag (not separated)","Trackers","ble","tag:findhub-near")
+r("Tracker away from its owner","Trackers","ble","tag:dult-away")
+r("Tracker (owner nearby)","Trackers","ble","tag:dult-near")
+r("Tracker beacon (shared standard)","Trackers","ble","service:FCB2",fallback=True)
 # ---------------- Retail beacons
 r("iBeacon","Beacons","ble","company:004C:02")
-r("Eddystone beacon","Beacons","ble","service:FEAA")
+r("Eddystone beacon","Beacons","ble","service:FEAA",fallback=True)
 for n in ["Estimote","Kontakt","Minew","MiniBeacon","Teltonika EYE","BlueCharm"]:
     r(n+" beacon","Beacons","ble","word:"+n if " " not in n else "name*"+n)
 # ---------------- Signage
@@ -48,7 +53,7 @@ for n,v in [("Flock Safety","Flock"),("Hikvision","Hikvision"),("Dahua","Dahua")
     if n.startswith("Motorola"): r(n,"CCTV & ALPR","any","vendor:"+v)   # not the word: Motorola makes phones too
     else: r(n,"CCTV & ALPR","any","vendor:"+v,"word:"+v.split()[0])
 # ---------------- Drones
-r("Drone Remote ID","Drones","any","service:FFFA")
+r("Drone Remote ID","Drones","any","service:FFFA","tag:remoteid")
 r("DJI","Drones","any","name^DJI","vendor:SZ DJI","word:Mavic")
 r("Tello","Drones","wifi","name^TELLO-")
 r("Skydio","Drones","any","word:Skydio")
@@ -80,6 +85,7 @@ for n in ["Tesla","Rivian","Ford","Lincoln","Toyota","Lexus","Honda","Acura","Hy
           "BMW","Audi","Volkswagen","Porsche","Mercedes","Volvo","Jeep","Chrysler","Dodge","Polestar","Lucid","Genesis","Mitsubishi"]:
     r(n,"Vehicles","any","word:"+n)
 r("Uconnect (Stellantis)","Vehicles","any","word:Uconnect")
+r("Tire pressure sensor","Vehicles","ble","tag:tpms")
 r("Mercedes MBUX","Vehicles","any","word:MBUX")
 r("Wireless CarPlay / Android Auto","Vehicles","any","word:CarPlay","name*Android Auto")
 # ---------------- Fleet
@@ -146,6 +152,11 @@ r("Printer / Wi-Fi Direct","Smart home","wifi","name^DIRECT-","name^HP-Print","w
 r("Smart plug / bulb setup","Smart home","wifi","name^SmartLife-","name^ESP_","name^Smart Plug","name^SmartBulb")
 r("Matter / HomeKit setup","Smart home","ble","service:FFF6","service:FE8F")
 r("BTHome sensor","Smart home","ble","service:FCD2")
+r("Xiaomi Mi Home sensor","Smart home","ble","service:FE95")
+r("Thermometer (custom firmware)","Smart home","ble","service:181A","name^ATC_","name^LYWSD03")
+r("SwitchBot sensor","Smart home","ble","service:FD3D","company:0969")
+r("Ruuvi tag","Smart home","ble","company:0499")
+r("Govee thermometer","Smart home","ble","company:EC88")
 # ---------------- Routers & ISP
 for n in ["Ubiquiti","Cisco","Meraki","Aruba","Ruckus","NETGEAR","TP-LINK","ASUSTek","Linksys","Belkin","eero","Huawei","Plume",
           "D-Link","ARRIS","Sagemcom","Technicolor","Vantiva","Zyxel","Routerboard","Peplink","GL Technologies","Fortinet","Juniper",

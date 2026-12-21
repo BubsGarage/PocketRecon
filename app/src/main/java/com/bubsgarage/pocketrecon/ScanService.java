@@ -61,6 +61,17 @@ public class ScanService extends Service {
     static final double TRACKER_MIN_M = 500;              // ...while you moved at least this far
     private static final long TRACKER_ALERT_EVERY = 30 * 60_000L;
     static final String KEY_FORGET = "forget";
+    // drones (Remote ID)
+    static final String KEY_DRONE_RANGE = "droneRange";
+    static final String[] DRONE_RANGE_NAMES = {"OFF", "100 M", "250 M", "500 M", "1 KM"};
+    static final double[] DRONE_RANGE_M = {0, 100, 250, 500, 1000};
+    static final int DRONE_RANGE_DEFAULT = 2;
+    static final String KEY_ATAK_DRONES = "atakDrones";
+    private static final long DRONE_ALERT_EVERY = 10 * 60_000L;
+    private static final long DRONE_TAK_EVERY = 5_000;
+    // my devices that go quiet
+    private static final long QUIET_ARM = 2 * 60_000L;     // heard this long before it can alert
+    private static final long QUIET_BLE = 3 * 60_000L;     // then not heard for this long
     static final String[] FORGET_NAMES = {"10 MIN", "30 MIN", "1 HOUR", "NEVER"};
     static final long[] FORGET_MS = {10 * 60_000L, 30 * 60_000L, 60 * 60_000L, 0};
 
@@ -91,6 +102,8 @@ public class ScanService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final DeviceStore store = DeviceStore.get();
     private final HashMap<String, Long> lastAlerted = new HashMap<>();
+    /** My devices with "alert if it goes quiet": key to {heard since, last heard, alerted 0/1}. */
+    private final HashMap<String, long[]> quiet = new HashMap<>();
 
     private WifiManager wifi;
     private BluetoothLeScanner scanner;
@@ -146,6 +159,7 @@ public class ScanService extends Service {
             bleMode = PRESET_BLE[preset];
             gpsInterval = PRESET_GPS[preset];
             running = true;
+            quiet.clear();
             store.scanning = true;
             startGps();
             if (prefs.getBoolean(KEY_ATAK, false)) LocalTak.start();
@@ -236,6 +250,7 @@ public class ScanService extends Service {
             }
             if ("<unknown ssid>".equals(ssid)) ssid = "";
             d.name = ssid;
+            if (Build.VERSION.SDK_INT >= 30) wifiRemoteId(d, r);
             d.detail = band(r.frequency) + " ch" + channel(r.frequency) + " " + security(r.capabilities);
 
             d.randomMac = OuiLookup.isLocallyAdministered(d.address);
@@ -250,6 +265,21 @@ public class ScanService extends Service {
         }
         store.lastWifiResults = nowWall;
         store.notifyChanged();
+    }
+
+    /** Drones can send Remote ID in a Wi-Fi beacon's vendor element (Android 11+ shows those). */
+    @android.annotation.TargetApi(30)
+    private static void wifiRemoteId(Device d, android.net.wifi.ScanResult r) {
+        try {
+            for (android.net.wifi.ScanResult.InformationElement ie : r.getInformationElements()) {
+                if (ie.getId() != 221) continue;
+                java.nio.ByteBuffer bb = ie.getBytes();
+                byte[] b = new byte[bb.remaining()];
+                bb.duplicate().get(b);
+                if (RemoteId.fromWifiVendorIe(d, b)) return;
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private static String band(int f) {
@@ -290,9 +320,16 @@ public class ScanService extends Service {
         scanner = a.getBluetoothLeScanner();
         if (scanner == null) { store.bleNote = "BLE scanner unavailable"; return; }
 
-        ScanSettings settings = new ScanSettings.Builder()
-                .setScanMode(bleMode)
-                .build();
+        ScanSettings.Builder sb = new ScanSettings.Builder().setScanMode(bleMode);
+        try {
+            // Hear Bluetooth 5 long-range and extended broadcasts too (some drones send Remote ID that way).
+            if (a.isLeExtendedAdvertisingSupported()) {
+                sb.setLegacy(false);
+                sb.setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED);
+            }
+        } catch (Exception ignored) {
+        }
+        ScanSettings settings = sb.build();
         // An (empty) filter list helps some phones keep scanning with the screen off.
         List<ScanFilter> filters = new ArrayList<>();
         filters.add(new ScanFilter.Builder().build());
@@ -353,6 +390,7 @@ public class ScanService extends Service {
                 stopBle();
                 startBle();
             }
+            quietTick();
             pruneOld(ScanService.this);
             store.save(ScanService.this, false);
             store.notifyChanged();
@@ -405,6 +443,7 @@ public class ScanService extends Service {
             if (uuids != null) for (ParcelUuid u : uuids) d.services.add(u.toString().toLowerCase(Locale.US));
             java.util.Map<ParcelUuid, byte[]> sd = rec.getServiceData();
             if (sd != null) for (ParcelUuid u : sd.keySet()) d.services.add(u.toString().toLowerCase(Locale.US));
+            Sensors.decode(d, sd, mfr);
             if (uuids != null && !uuids.isEmpty()) {
                 if (det.length() > 0) det.append(" · ");
                 det.append(uuids.size()).append(uuids.size() == 1 ? " service" : " services");
@@ -445,6 +484,8 @@ public class ScanService extends Service {
         Baselines.heard(d);
         recordPlace(d);
         trackerCheck(d);
+        droneCheck(d);
+        quietHeard(d);
         autoTak(d);
         String m = Watchlist.match(d);
         d.watchMatch = m;
@@ -600,7 +641,7 @@ public class ScanService extends Service {
         notifyAlert(title, body);
     }
 
-    /** Sends devices in the categories picked under ATAK 3 to the map automatically. */
+    /** Sends devices in the categories picked under ATAK 2 to the map automatically. */
     private void autoTak(Device d) {
         if (d.cats.isEmpty() || MyDevices.isMine(d.key)) return;
         long now = System.currentTimeMillis();
@@ -615,14 +656,112 @@ public class ScanService extends Service {
         }
     }
 
+    // ---------------------------------------------------------------- drones
+
+    static int droneRange(SharedPreferences p) {
+        int i = p.getInt(KEY_DRONE_RANGE, DRONE_RANGE_DEFAULT);
+        return i >= 0 && i < DRONE_RANGE_M.length ? i : DRONE_RANGE_DEFAULT;
+    }
+
+    /** Remote ID drones: put them (and their pilot) on ATAK, and alert on close ones and emergencies. */
+    private void droneCheck(Device d) {
+        RemoteId.Info r = d.rid;
+        if (r == null || MyDevices.isMine(d.key)) return;
+        long now = System.currentTimeMillis();
+        if (r.hasPos() && now - r.takAt >= DRONE_TAK_EVERY && prefs.getBoolean(KEY_ATAK, false)
+                && prefs.getBoolean(KEY_ATAK_DRONES, true) && LocalTak.listening()) {
+            publishDrone(d);
+        }
+        int ri = droneRange(prefs);
+        if (ri == 0) return;
+        String id = r.label();
+        if (r.emergency() && !r.emergAlerted) {
+            r.emergAlerted = true;
+            String title = "Drone emergency: " + id;
+            String body = "It's broadcasting an emergency." + droneWhere(r);
+            store.lastAlert = title + " | " + body;
+            store.lastAlertTime = now;
+            notifyAlert(title, body);
+            return;
+        }
+        if (!r.hasPos() || !store.hasFix() || now - r.alertAt < DRONE_ALERT_EVERY) return;
+        double m = distM(store.phoneLat, store.phoneLon, r.lat, r.lon);
+        if (m > DRONE_RANGE_M[ri]) return;
+        r.alertAt = now;
+        String title = "Drone within " + DRONE_RANGE_NAMES[ri].toLowerCase(Locale.US) + ": " + id;
+        String body = RemoteId.dist(m) + " away" + droneWhere(r);
+        store.lastAlert = title + " | " + body;
+        store.lastAlertTime = now;
+        notifyAlert(title, body);
+    }
+
+    private String droneWhere(RemoteId.Info r) {
+        StringBuilder b = new StringBuilder();
+        if (!Double.isNaN(r.height)) b.append(" ").append(Math.round(r.height * 3.28084)).append(" ft up.");
+        if (!Double.isNaN(r.speed) && r.speed >= 0.5) {
+            b.append(" Moving ").append(Math.round(r.speed * 2.23694)).append(" mph");
+            if (!Double.isNaN(r.dir)) b.append(" ").append(RemoteId.compass(r.dir));
+            b.append(".");
+        }
+        if (r.hasPilot() && store.hasFix()) {
+            b.append(" Pilot ").append(RemoteId.dist(distM(store.phoneLat, store.phoneLon, r.opLat, r.opLon))).append(" away.");
+        }
+        return b.toString();
+    }
+
+    /** Sends the drone's own position, and its pilot's, to ATAK. */
+    static void publishDrone(Device d) {
+        RemoteId.Info r = d.rid;
+        if (r == null || !r.hasPos()) return;
+        LocalTak.publish(Cot.drone(d, r));
+        if (r.hasPilot()) LocalTak.publish(Cot.pilot(d, r));
+        r.takAt = System.currentTimeMillis();
+        d.takSentAt = r.takAt;
+    }
+
+    // ---------------------------------------------------------------- my devices that go quiet
+
+    private long quietGap(String key) {
+        return key.startsWith("W:") ? Math.max(QUIET_BLE, 3 * WIFI_INTERVAL) : QUIET_BLE;
+    }
+
+    private void quietHeard(Device d) {
+        if (!MyDevices.quietAlert(d.key)) return;
+        long now = System.currentTimeMillis();
+        long[] q = quiet.get(d.key);
+        if (q == null || now - q[1] > quietGap(d.key)) quiet.put(d.key, new long[]{now, now, 0});
+        else q[1] = now;
+    }
+
+    private void quietTick() {
+        long now = System.currentTimeMillis();
+        java.util.Iterator<java.util.Map.Entry<String, long[]>> it = quiet.entrySet().iterator();
+        while (it.hasNext()) {
+            java.util.Map.Entry<String, long[]> e = it.next();
+            String key = e.getKey();
+            long[] q = e.getValue();
+            if (!MyDevices.quietAlert(key)) { it.remove(); continue; }
+            if (q[2] != 0 || q[1] - q[0] < QUIET_ARM || now - q[1] <= quietGap(key)) continue;
+            q[2] = 1;
+            String name = MyDevices.nickname(key, key.substring(2));
+            String title = "Gone quiet: " + name;
+            String body = "Not heard for " + ((now - q[1]) / 60_000) + " min. Last heard at "
+                    + new java.text.SimpleDateFormat("h:mm a", Locale.US).format(new java.util.Date(q[1])) + ".";
+            store.lastAlert = title + " | " + body;
+            store.lastAlertTime = now;
+            notifyAlert(title, body);
+        }
+    }
+
     /** A tracker that's away from its owner and not one of yours (Apple Find My, or a non-Apple tag). */
     static boolean isLooseTracker(Device d) {
         if (MyDevices.isMine(d.key)) return false;
-        if (d.tags.contains("findmy-airtag-away") || d.tags.contains("findmy-accessory-away")) return true;
-        if (d.tags.contains("findmy-near")) return false;
+        if (d.tags.contains("findmy-airtag-away") || d.tags.contains("findmy-accessory-away")
+                || d.tags.contains("findhub-away") || d.tags.contains("dult-away")) return true;
+        if (d.tags.contains("findmy-near") || d.tags.contains("findhub-near") || d.tags.contains("dult-near")) return false;
         // Tile, SmartTag, Chipolo and the like don't say whether their owner is near
         if (!d.cats.contains("Trackers")) return false;
-        for (String s : d.sigs) if (s.startsWith("Find My device") || s.startsWith("Tracker alert")) return false;
+        for (String s : d.sigs) if (s.startsWith("Find My device") || s.startsWith("Tracker beacon")) return false;
         return d.type == Device.BLE;
     }
 
@@ -692,6 +831,10 @@ public class ScanService extends Service {
             lat = st.phoneLat;
             lon = st.phoneLon;
             acc = st.phoneAcc;
+        }
+        if (d.rid != null && d.rid.hasPos()) {                 // a drone: its own position, and its pilot
+            publishDrone(d);
+            return true;
         }
         if (Double.isNaN(lat)) return false;
         String label = MyDevices.nickname(d.key, d.label());

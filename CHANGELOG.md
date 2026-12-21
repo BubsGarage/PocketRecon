@@ -1,5 +1,17 @@
 # PocketRecon changelog
 
+## 1.1.0
+
+- **Drones (Remote ID):** reads the broadcast drones are required to send, over Bluetooth (including long range on newer phones) and Wi-Fi (Android 11+). Shows the drone's ID, type, status, position, height, speed, heading and the pilot's spot. New DRONES line on the home screen and a Drones help page.
+- **Drone alerts:** CONFIG C, alert when a drone is within 100 m, 250 m (default), 500 m or 1 km, and on any drone emergency.
+- **Drones on ATAK:** the drone goes on the map where it says it is, with heading and speed, plus a second marker for the pilot. ATAK 3 turns it off.
+- **Android trackers:** Google Find Hub tags and tags using the shared Apple/Google tracker standard (Pebblebee, Chipolo, moto tag and others) now say whether they're away from their owner, and feed the tracker alert.
+- **Alert if it goes quiet:** on any of My devices, get an alert when it hasn't been heard for 3 minutes, like a bag tracker left behind.
+- **Group Wi-Fi names:** access points with the same name fold into one row (Home-Mesh ×4). Tap to see each one. On by default, button on the list.
+- **Sensor readings:** thermometers and sensors that broadcast readings (BTHome, Xiaomi, ATC/pvvx firmware, SwitchBot, Ruuvi, Govee, Eddystone TLM, battery level, aftermarket tire-pressure sensors) show them on the list and under WHAT IT SAYS on the device page. °F with °C.
+- New rules: Find Hub and shared-standard trackers, tire-pressure sensors, SwitchBot, Ruuvi, Govee and Xiaomi sensors. 316 rules.
+- ATAK menu: How to connect ATAK moved to ATAK 4.
+
 ## 1.0.1
 
 - Red is now the default color theme. If you already picked a theme, it stays; change it any time in CONFIG 2 Color theme.

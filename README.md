@@ -12,13 +12,15 @@ Get the latest `PocketRecon-x.y.z.apk` from [Releases](https://github.com/BubsGa
 
 ## What it does
 
-- **Trackers:** decodes Apple Find My broadcasts (AirTag, AirPods, Apple device, third-party tag) and whether a tag is **away from its owner**. Also spots Tile, SmartTag, Chipolo and more.
+- **Trackers:** decodes Apple Find My (AirTag, AirPods, Apple device, third-party tag), Google Find Hub tags and the shared Apple/Google tracker standard, including whether a tag is **away from its owner**. Also spots Tile, SmartTag and more.
+- **Drones:** reads Remote ID over Bluetooth and Wi-Fi: drone ID, position, height, speed and the pilot's spot. Alerts when one comes within the range you pick, or declares an emergency, and puts the drone and pilot on ATAK.
+- **Sensor readings:** thermometers, tire-pressure sensors and other gadgets that broadcast readings show them (BTHome, Xiaomi, SwitchBot, Ruuvi, Govee and more).
 - **Tracker alert:** a tracker away from its owner that stays with you for 10+ minutes while you move gets an alert. On by default.
 - **Following check:** anything heard at 3+ places spread over 1 km within an hour is flagged as following you.
-- **28 categories** from about 300 built-in rules, safety first: trackers, emergency vehicles, CCTV & ALPR, drones, fleet, hacking tools, tactical gear, then everything else A to Z. Each section says what's in it.
+- **28 categories** from over 300 built-in rules, safety first: trackers, emergency vehicles, CCTV & ALPR, drones, fleet, hacking tools, tactical gear, then everything else A to Z. Each section says what's in it.
 - **Finder mode:** walk to a device with a big signal readout and a beep that speeds up as you get closer.
 - **Watchlist:** alert on an address, a vendor prefix, a word, or a whole category (`cat:Drones`).
-- **My devices:** nickname your own gear; it never alerts.
+- **My devices:** nickname your own gear; it never alerts. Optionally get an alert when one goes quiet, like a bag tracker left behind.
 - **Baselines:** learn what's normal at Home or Work; everything else is tagged NEW.
 - **ATAK:** a built-in local TAK server (127.0.0.1:18088, TCP) puts trackers, devices following you, watch hits and any categories you pick on your TAK map. No network needed, and it runs alongside APRS2TAK.
 - **Logs:** named sessions and CSV / JSON / KML export to Downloads/PocketRecon.

@@ -87,12 +87,45 @@
    ]
   },
   {
-   "name": "Tracker alert beacon",
+   "name": "Google Find Hub tag away from its owner",
+   "cat": "Trackers",
+   "radio": "ble",
+   "match": [
+    "tag:findhub-away"
+   ]
+  },
+  {
+   "name": "Google Find Hub tag (not separated)",
+   "cat": "Trackers",
+   "radio": "ble",
+   "match": [
+    "tag:findhub-near"
+   ]
+  },
+  {
+   "name": "Tracker away from its owner",
+   "cat": "Trackers",
+   "radio": "ble",
+   "match": [
+    "tag:dult-away"
+   ]
+  },
+  {
+   "name": "Tracker (owner nearby)",
+   "cat": "Trackers",
+   "radio": "ble",
+   "match": [
+    "tag:dult-near"
+   ]
+  },
+  {
+   "name": "Tracker beacon (shared standard)",
    "cat": "Trackers",
    "radio": "ble",
    "match": [
     "service:FCB2"
-   ]
+   ],
+   "fallback": true
   },
   {
    "name": "iBeacon",
@@ -108,7 +141,8 @@
    "radio": "ble",
    "match": [
     "service:FEAA"
-   ]
+   ],
+   "fallback": true
   },
   {
    "name": "Estimote beacon",
@@ -388,7 +422,8 @@
    "cat": "Drones",
    "radio": "any",
    "match": [
-    "service:FFFA"
+    "service:FFFA",
+    "tag:remoteid"
    ]
   },
   {
@@ -816,6 +851,14 @@
    "radio": "any",
    "match": [
     "word:Uconnect"
+   ]
+  },
+  {
+   "name": "Tire pressure sensor",
+   "cat": "Vehicles",
+   "radio": "ble",
+   "match": [
+    "tag:tpms"
    ]
   },
   {
@@ -1745,6 +1788,49 @@
    "radio": "ble",
    "match": [
     "service:FCD2"
+   ]
+  },
+  {
+   "name": "Xiaomi Mi Home sensor",
+   "cat": "Smart home",
+   "radio": "ble",
+   "match": [
+    "service:FE95"
+   ]
+  },
+  {
+   "name": "Thermometer (custom firmware)",
+   "cat": "Smart home",
+   "radio": "ble",
+   "match": [
+    "service:181A",
+    "name^ATC_",
+    "name^LYWSD03"
+   ]
+  },
+  {
+   "name": "SwitchBot sensor",
+   "cat": "Smart home",
+   "radio": "ble",
+   "match": [
+    "service:FD3D",
+    "company:0969"
+   ]
+  },
+  {
+   "name": "Ruuvi tag",
+   "cat": "Smart home",
+   "radio": "ble",
+   "match": [
+    "company:0499"
+   ]
+  },
+  {
+   "name": "Govee thermometer",
+   "cat": "Smart home",
+   "radio": "ble",
+   "match": [
+    "company:EC88"
    ]
   },
   {

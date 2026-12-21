@@ -63,4 +63,50 @@ final class Cot {
                 + "<color argb=\"" + argb + "\"/>"
                 + "<remarks>" + esc(remarks) + "</remarks></detail></event>";
     }
+
+    /** The drone itself, where it says it is, with course and speed. Red when it declares an emergency. */
+    static String drone(Device d, RemoteId.Info r) {
+        long now = System.currentTimeMillis();
+        String uid = "PocketRecon-RID-" + (r.uasId.isEmpty() ? d.key.replace(":", "") : r.uasId);
+        String type = r.uaType == 1 || r.uaType == 6 ? "a-u-A-M-F-Q" : "a-u-A-M-H-Q";   // unknown UAV
+        String hae = Double.isNaN(r.altGeo) ? "9999999.0" : String.format(Locale.US, "%.1f", r.altGeo);
+        StringBuilder rem = new StringBuilder("Remote ID drone: " + r.label());
+        rem.append("\nStatus: ").append(r.statusText());
+        rem.append("\nType: ").append(r.typeText());
+        if (!Double.isNaN(r.height)) rem.append("\nHeight: ").append(RemoteId.feet(r.height));
+        if (!Double.isNaN(r.speed)) rem.append("\nSpeed: ").append(RemoteId.mph(r.speed));
+        if (!r.operatorId.isEmpty()) rem.append("\nOperator: ").append(r.operatorId);
+        if (!r.selfId.isEmpty()) rem.append("\nSays: ").append(r.selfId);
+        rem.append("\nPosition is what the drone broadcasts. PocketRecon (Hamer Radio Labs).");
+        String track = "";
+        if (!Double.isNaN(r.dir) || !Double.isNaN(r.speed)) {
+            track = "<track course=\"" + String.format(Locale.US, "%.1f", Double.isNaN(r.dir) ? 0 : r.dir)
+                    + "\" speed=\"" + String.format(Locale.US, "%.2f", Double.isNaN(r.speed) ? 0 : r.speed) + "\"/>";
+        }
+        int argb = r.emergency() ? 0xFFFF2020 : 0xFFFFA000;
+        return "<event version=\"2.0\" uid=\"" + esc(uid) + "\" type=\"" + type + "\" how=\"m-g\""
+                + " time=\"" + cotTime(now) + "\" start=\"" + cotTime(now) + "\" stale=\"" + cotTime(now + 2 * 60_000L) + "\">"
+                + "<point lat=\"" + String.format(Locale.US, "%.7f", r.lat) + "\" lon=\"" + String.format(Locale.US, "%.7f", r.lon)
+                + "\" hae=\"" + hae + "\" ce=\"10.0\" le=\"9999999.0\"/>"
+                + "<detail><contact callsign=\"" + esc("RCN Drone " + r.label()) + "\"/>" + track
+                + "<color argb=\"" + argb + "\"/>"
+                + "<remarks>" + esc(rem.toString()) + "</remarks></detail></event>";
+    }
+
+    /** Where the drone says its pilot (or takeoff spot) is. */
+    static String pilot(Device d, RemoteId.Info r) {
+        long now = System.currentTimeMillis();
+        String uid = "PocketRecon-RIDPILOT-" + (r.uasId.isEmpty() ? d.key.replace(":", "") : r.uasId);
+        String kind = r.opLocType >= 0 && r.opLocType < RemoteId.OP_LOC.length ? RemoteId.OP_LOC[r.opLocType] : "pilot";
+        String rem = "Pilot of drone " + r.label() + " (" + kind + ")"
+                + (r.operatorId.isEmpty() ? "" : "\nOperator: " + r.operatorId)
+                + "\nPosition is what the drone broadcasts. PocketRecon (Hamer Radio Labs).";
+        return "<event version=\"2.0\" uid=\"" + esc(uid) + "\" type=\"a-u-G\" how=\"m-g\""
+                + " time=\"" + cotTime(now) + "\" start=\"" + cotTime(now) + "\" stale=\"" + cotTime(now + 10 * 60_000L) + "\">"
+                + "<point lat=\"" + String.format(Locale.US, "%.7f", r.opLat) + "\" lon=\"" + String.format(Locale.US, "%.7f", r.opLon)
+                + "\" hae=\"9999999.0\" ce=\"10.0\" le=\"9999999.0\"/>"
+                + "<detail><contact callsign=\"" + esc("RCN Pilot " + r.label()) + "\"/>"
+                + "<color argb=\"" + (r.emergency() ? 0xFFFF2020 : 0xFFFFA000) + "\"/>"
+                + "<remarks>" + esc(rem) + "</remarks></detail></event>";
+    }
 }

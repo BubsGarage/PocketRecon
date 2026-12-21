@@ -24,6 +24,7 @@ final class MyDevices {
         final String address;
         String vendor;
         final long added;
+        boolean quietAlert;      // alert when it stops being heard
 
         Mine(String key, String nickname, int type, String address, String vendor, long added) {
             this.key = key;
@@ -50,6 +51,7 @@ final class MyDevices {
                 JSONObject o = arr.getJSONObject(i);
                 Mine m = new Mine(o.getString("key"), o.optString("nick", ""), o.optInt("type", Device.WIFI),
                         o.optString("addr", ""), o.optString("vendor", ""), o.optLong("added", 0));
+                m.quietAlert = o.optBoolean("quiet", false);
                 mine.put(m.key, m);
             }
         } catch (Exception ignored) {
@@ -84,6 +86,19 @@ final class MyDevices {
         }
     }
 
+    static synchronized boolean quietAlert(String key) {
+        Mine m = mine.get(key);
+        return m != null && m.quietAlert;
+    }
+
+    static synchronized void setQuietAlert(String key, boolean on) {
+        Mine m = mine.get(key);
+        if (m != null) {
+            m.quietAlert = on;
+            save();
+        }
+    }
+
     static synchronized void remove(String key) {
         mine.remove(key);
         save();
@@ -107,6 +122,7 @@ final class MyDevices {
                 o.put("addr", m.address);
                 o.put("vendor", m.vendor);
                 o.put("added", m.added);
+                o.put("quiet", m.quietAlert);
                 arr.put(o);
             }
             prefs.edit().putString(KEY, arr.toString()).apply();

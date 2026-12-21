@@ -13,9 +13,9 @@ package com.bubsgarage.pocketrecon;
  */
 final class HelpText {
 
-    static final String[] IDS = {"quick", "list", "cats", "watch", "finder", "follow", "baseline", "atak", "logs", "limits", "battery", "check", "about"};
+    static final String[] IDS = {"quick", "list", "cats", "watch", "finder", "follow", "drones", "baseline", "atak", "logs", "limits", "battery", "check", "about"};
     static final String[] MENU = {"Quick start", "Reading the list", "Categories & rules", "Watchlist & alerts", "Finder mode",
-            "Following check", "Baselines", "ATAK", "Logs & export",
+            "Following check", "Drones (Remote ID)", "Baselines", "ATAK", "Logs & export",
             "What Android allows", "Battery & background", "System check", "About"};
 
     static String title(String id) {
@@ -26,6 +26,7 @@ final class HelpText {
             case "watch": return "WATCHLIST";
             case "finder": return "FINDER";
             case "follow": return "FOLLOWING";
+            case "drones": return "DRONES";
             case "baseline": return "BASELINES";
             case "atak": return "ATAK";
             case "logs": return "LOGS & EXPORT";
@@ -44,6 +45,7 @@ final class HelpText {
             case "watch": return "Get alerted when something shows up";
             case "finder": return "Walk to a device: beeps faster when closer";
             case "follow": return "Is something moving with you?";
+            case "drones": return "Where a drone and its pilot are";
             case "baseline": return "Learn what's normal, flag what's NEW";
             case "atak": return "Put sightings on your TAK map";
             case "logs": return "Sessions, CSV, JSON and KML files";
@@ -62,6 +64,7 @@ final class HelpText {
             case "watch": return WATCH;
             case "finder": return FINDER;
             case "follow": return FOLLOW;
+            case "drones": return DRONES;
             case "baseline": return BASELINE;
             case "atak": return ATAK;
             case "logs": return LOGS;
@@ -98,6 +101,8 @@ final class HelpText {
             "- -67 is the signal in dBm. Closer to 0 is stronger. The bars show the same thing.",
             "- The name is the network name or the Bluetooth name. Many devices don't send one.",
             "- Line 3 is the vendor (maker), looked up on the phone with no internet. With no vendor it shows the device details.",
+            "- Sensors that broadcast readings (thermometers, tire pressure and the like) show them on line 3, e.g. 72.5°F · 45%. The device page lists everything under WHAT IT SAYS.",
+            "- A drone shows how high and how far away it is on line 3.",
             "- The time on the right is how long ago it was last heard.",
             "",
             "# COLOURS",
@@ -115,15 +120,17 @@ final class HelpText {
             "- Export first if you want a record of everything heard.",
             "",
             "# SECTIONS",
-            "- The list is split into a section per category: My devices first, then the safety categories (trackers, CCTV & ALPR, drones, responder gear, fleet, hacking tools, tactical gear), then the rest A to Z, then Unknown.",
+            "- The list is split into a section per category: My devices first, then the safety categories (trackers, emergency vehicles, CCTV & ALPR, drones, fleet, hacking tools, tactical gear), then the rest A to Z, then Unknown.",
             "- Tap a section header to fold it shut, tap again to open it. Expand all and Collapse all do every section.",
             "- The header count is heard in the last 2 minutes / total. A device that fits two categories shows in both.",
             "- Empty sections: SHOWN lists every category, even ones with nothing heard yet.",
+            "- Group Wi-Fi names: ON folds access points with the same name (a mesh system, a big store) into one row, like Home-Mesh ×4. Tap it to see each one.",
             "",
             "# MY DEVICES",
             "- Open one of your own devices and tap This is mine. Give it a nickname.",
             "- Yours show with a ★ in a MY DEVICES section at the top, and never set off watchlist alerts.",
             "- SCAN 5 My devices lists them all, heard this session or not.",
+            "- Alert if it goes quiet: on one of yours, you get an alert when it hasn't been heard for 3 minutes, like a bag tracker left behind. It works while the scanner is on, and the device has to be heard for 2 minutes first.",
             "",
             "# SORT AND FIND",
             "- Sort by signal (strongest first), most recent, or name.",
@@ -221,7 +228,8 @@ final class HelpText {
             "",
             "# TRACKER ALERT",
             "- A tracker that's away from its owner and stays with you for 10+ minutes while you move 500 m or more gets an alert right away, sooner than the 3-place check.",
-            "- That covers an AirTag or other Find My tag, plus Tile, SmartTag and Chipolo (which don't say whether their owner is near).",
+            "- That covers AirTags and other Find My tags, Google Find Hub tags, and tags using the shared Apple/Google tracker standard (Pebblebee, Chipolo, moto tag and more), which all say whether they're away from their owner.",
+            "- Tile and SmartTag don't say, so any of those that stays with you counts.",
             "- Use Find this device on its page to look for it. Turn the alert off in CONFIG 8.",
             "",
             "# KEEP IT USEFUL",
@@ -232,6 +240,33 @@ final class HelpText {
             "! Following you is a best guess, not proof. If you feel unsafe, go somewhere public and contact the police.",
             "",
             "@follow|Open the following list",
+    };
+
+    private static final String[] DRONES = {
+            "Drones over about half a pound have to broadcast Remote ID: who they are, where they are, and where the pilot is. PocketRecon reads it with no internet.",
+            "",
+            "# WHAT YOU SEE",
+            "- Drones show in the Drones section. Line 3 says how high it is, how far away, and how fast.",
+            "- The device page has the REMOTE ID block: drone ID, type, status, position, height, speed and heading, and the pilot's spot.",
+            "- STATUS on the home screen says how many drones are around and how close the nearest is.",
+            "",
+            "# ALERTS",
+            "- CONFIG C Drone alerts: OFF, 100 m, 250 m (default), 500 m or 1 km. You get an alert when a drone is that close.",
+            "- A drone that broadcasts an emergency always alerts, unless drone alerts are OFF.",
+            "- Distance needs a GPS fix on your phone.",
+            "",
+            "# ON THE ATAK MAP",
+            "- With ATAK 1 Send to ATAK on, drones go on the map at the spot they broadcast, with heading and speed, updated every 5 seconds.",
+            "- The pilot (or takeoff spot) gets a second marker.",
+            "- Orange markers, red during an emergency. Turn it off in ATAK 3 Drones on the map.",
+            "",
+            "# LIMITS",
+            "- Bluetooth range is usually a few hundred meters, more with long range Bluetooth on newer phones.",
+            "- Wi-Fi Remote ID shows on Android 11 and newer.",
+            "- Small toy drones and older drones without a module don't broadcast at all.",
+            "- Some drones send the takeoff spot, not the live pilot spot. The device page says which.",
+            "",
+            "! It's what the drone says about itself. Don't interfere with a drone; report problems to the FAA or local police.",
     };
 
     private static final String[] BASELINE = {
@@ -270,6 +305,7 @@ final class HelpText {
             "# THE MARKERS",
             "- Red: a tracker with you, a device following you, or a watchlist hit. Cyan: auto-sent by category. Yellow: sent by hand.",
             "- A marker shows where this phone heard the device, not where the device is.",
+            "- Drones are the exception: they go where they say they are, with a second marker for the pilot. See Help, Drones.",
             "- Markers need a GPS fix.",
     };
 
