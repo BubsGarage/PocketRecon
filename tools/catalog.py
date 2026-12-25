@@ -46,6 +46,17 @@ r("COROS","Wearables","ble","word:COROS")
 r("Suunto","Wearables","ble","word:Suunto")
 r("Pokemon GO Plus","Wearables","ble","name*Pokemon GO Plus","name*Pokemon GO Plus")
 r("Pebble watch","Wearables","ble","name^Pebble ")
+# Flock cameras: names their parts broadcast, and maker prefixes seen on Flock gear. The prefixes
+# belong to chip makers that sell to many companies, so they're only a weak guess (fallback).
+r("Flock camera part (by name)","CCTV & ALPR","any","name*FS Ext Battery","name^Penguin","name*Pigvision","name*flock")
+r("Possible Flock part (shared chip maker, weak guess)","CCTV & ALPR","any",
+  "addr:58:8E:81","addr:CC:CC:CC","addr:EC:1B:BD","addr:90:35:EA","addr:04:0D:84","addr:F0:82:C0","addr:1C:34:F1",
+  "addr:38:5B:44","addr:94:34:69","addr:B4:E3:F9","addr:70:C9:4E","addr:3C:91:80","addr:D8:F3:BC","addr:80:30:49",
+  "addr:14:5A:FC","addr:74:4C:A1","addr:08:3A:88","addr:9C:2F:9D","addr:94:08:53","addr:E4:AA:EA",fallback=True)
+r("Flock Safety (registered maker)","CCTV & ALPR","any","addr:B4:1E:52")
+# Inseego (formerly Novatel) cellular routers, common in fleets
+r("Fleet router (Inseego / Novatel)","Fleet","wifi","vendor:Inseego","vendor:Novatel",
+  "addr:00:15:FF","addr:18:EE:86","addr:28:80:A2","addr:78:0C:71","addr:E0:86:14")
 # ---------------- Surveillance
 for n,v in [("Flock Safety","Flock"),("Hikvision","Hikvision"),("Dahua","Dahua"),("Axis","Axis Communications"),
             ("Hanwha / Wisenet","Hanwha"),("Verkada","Verkada"),("Avigilon","Avigilon"),("Uniview","Uniview"),
@@ -62,8 +73,11 @@ r("Parrot","Drones","any","name^ANAFI","vendor:Parrot")
 r("HOVERAir","Drones","any","word:HOVERAir")
 r("Potensic / Holy Stone / Hubsan","Drones","wifi","word:Potensic","word:HolyStone","name*Holy Stone","word:Hubsan")
 # ---------------- Pentest
-r("WiFi Pineapple","Hacking tools","wifi","name^Pineapple_","vendor:Hak5")
-r("Flipper Zero","Hacking tools","ble","word:Flipper")
+r("WiFi Pineapple","Hacking tools","wifi","name^Pineapple_","vendor:Hak5","addr:00:13:37")
+r("Flipper Zero","Hacking tools","ble","word:Flipper","service:3081","service:3082","service:3083",
+  "addr:0C:FA:22","addr:80:E1:26","addr:80:E1:27")
+# HC-03/05/06 serial modules: common in hobby projects, and also in gas-pump card skimmers
+r("Bluetooth serial module (HC-05 type, skimmers use these)","Hacking tools","ble","name=HC-03","name=HC-05","name=HC-06")
 r("Pwnagotchi","Hacking tools","any","word:pwnagotchi")
 r("ESP32 Marauder / Deauther","Hacking tools","any","word:Marauder","word:Deauther","name=pwned")
 r("GhostESP","Hacking tools","any","word:GhostESP")
@@ -71,11 +85,12 @@ r("Bruce firmware","Hacking tools","ble","name=Bruce")
 # ---------------- Public safety  (used by many agencies AND companies)
 # Emergency vehicles: gear found in police cars, ambulances and fire engines. None of it is
 # only used by them (routers ride in buses and work trucks too), so this is a best guess.
-r("Axon / TASER (body cam, Taser, Signal)","Emergency vehicles","any","vendor:Axon Enterprise","vendor:Taser","word:Axon")
+r("Axon / TASER (body cam, Taser, Signal)","Emergency vehicles","any","vendor:Axon Enterprise","vendor:Taser","word:Axon","addr:00:25:DF")
 r("WatchGuard in-car video","Emergency vehicles","any","vendor:WatchGuard","word:WatchGuard")
 r("Getac in-car video","Emergency vehicles","any","vendor:Getac","word:Getac")
 r("Motorola body cam / in-car video","Emergency vehicles","any","word:Si500","word:V300","name^MSI-VB","word:VideoManager")
-r("Vehicle router (Cradlepoint)","Emergency vehicles","wifi","vendor:Cradlepoint","word:Cradlepoint")
+r("Vehicle router (Cradlepoint)","Emergency vehicles","wifi","vendor:Cradlepoint","word:Cradlepoint","addr:00:30:44","addr:00:E0:1C")
+r("Cradlepoint S700 vehicle router (likely)","Emergency vehicles","wifi","tag:cp-s700")
 r("Vehicle router (Sierra AirLink)","Emergency vehicles","wifi","vendor:Sierra Wireless","word:AirLink")
 r("Rugged laptop / tablet","Emergency vehicles","any","word:Toughbook","name*Getac","word:Durabook")
 r("Emergency lighting / siren control","Emergency vehicles","ble","word:Whelen","name*Federal Signal","word:SoundOff","word:Code3")
@@ -110,7 +125,7 @@ r("Transit / bus Wi-Fi","Infrastructure","wifi","word:BusWiFi","name*Transit WiF
 r("OBD adapter","Vehicles","ble","word:OBDII","word:OBD2","name*Vgate","word:OBDLink","name=V-LINK")
 r("TPMS / tire sensor","Vehicles","ble","word:TPMS")
 # ---------------- Glasses
-r("Ray-Ban | Meta glasses","Smart glasses","ble","name*Ray-Ban","name^RB Meta")
+r("Ray-Ban | Meta glasses","Smart glasses","ble","name*Ray-Ban","name^RB Meta","service:FD5F")
 r("Snap Spectacles","Smart glasses","ble","word:Spectacles")
 r("Vuzix","Smart glasses","any","word:Vuzix")
 # ---------------- Audio

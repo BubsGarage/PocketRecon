@@ -94,6 +94,8 @@ public class ScanService extends Service {
     static final double FOLLOW_SPAN_M = 1000;
     private static final long FOLLOW_ALERT_EVERY = 60 * 60_000L;
 
+    /** The Wi-Fi scan interval in use, for the health page. */
+    static volatile long wifiIntervalNow = 30_000;
     private long WIFI_INTERVAL = 30_000;      // Android throttles to ~4 scans / 2 min
     private static final long BLE_CHECK = 60_000;
     private static final long BLE_RESTART = 10 * 60_000;   // Android degrades scans left running 30+ min
@@ -156,10 +158,12 @@ public class ScanService extends Service {
             int preset = prefs.getInt(KEY_PRESET, 0);
             if (preset < 0 || preset >= PRESETS.length) preset = 0;
             WIFI_INTERVAL = PRESET_WIFI[preset];
+            wifiIntervalNow = WIFI_INTERVAL;
             bleMode = PRESET_BLE[preset];
             gpsInterval = PRESET_GPS[preset];
             running = true;
             quiet.clear();
+            Health.reset();
             store.scanning = true;
             startGps();
             if (prefs.getBoolean(KEY_ATAK, false)) LocalTak.start();
@@ -193,6 +197,7 @@ public class ScanService extends Service {
         store.scanning = false;
         store.save(this, true);
         store.notifyChanged();
+        Health.stopped();
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
@@ -207,6 +212,7 @@ public class ScanService extends Service {
                     store.wifiNote = "Wi-Fi is off (turn on Wi-Fi or Wi-Fi scanning)";
                 } else {
                     boolean ok = wifi.startScan();
+                    Health.wifiRequested(ok);
                     store.wifiNote = ok ? "" : "Wi-Fi: Android throttled this scan, waiting";
                 }
             } catch (SecurityException e) {
@@ -218,7 +224,10 @@ public class ScanService extends Service {
     };
 
     private final BroadcastReceiver wifiReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { handleWifi(); }
+        @Override public void onReceive(Context c, Intent i) {
+            Health.wifiResults(i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, true));
+            handleWifi();
+        }
     };
 
     private void handleWifi() {
@@ -261,6 +270,8 @@ public class ScanService extends Service {
                     if (v != null) d.vendor = v;
                 }
             }
+            // Cradlepoint vehicle routers: the maker's address plus the S700 network name is a strong pair.
+            if (ssid.startsWith("S700-") && d.vendor.toLowerCase(Locale.US).contains("cradlepoint")) d.tags.add("cp-s700");
             checkWatch(d);
         }
         store.lastWifiResults = nowWall;
@@ -336,6 +347,7 @@ public class ScanService extends Service {
         try {
             scanner.startScan(filters, settings, bleCallback);
             bleRunning = true;
+            Health.bleStarts++;
             bleStartedAt = SystemClock.elapsedRealtime();
             store.bleNote = "";
         } catch (SecurityException e) {
@@ -391,6 +403,7 @@ public class ScanService extends Service {
                 startBle();
             }
             quietTick();
+            linkPass();
             pruneOld(ScanService.this);
             store.save(ScanService.this, false);
             store.notifyChanged();
@@ -409,12 +422,15 @@ public class ScanService extends Service {
         }
         @Override public void onScanFailed(int errorCode) {
             bleRunning = false;
+            Health.bleFails++;
+            Health.lastBleError = errorCode;
             store.bleNote = "BLE scan failed (code " + errorCode + "), retrying";
             store.notifyChanged();
         }
     };
 
     private void handleBle(android.bluetooth.le.ScanResult r) {
+        Health.bleHeard();
         BluetoothDevice dev = r.getDevice();
         if (dev == null || dev.getAddress() == null) return;
         long now = System.currentTimeMillis();
@@ -489,7 +505,7 @@ public class ScanService extends Service {
         autoTak(d);
         String m = Watchlist.match(d);
         d.watchMatch = m;
-        if (m == null || Watchlist.isMuted(d.key) || MyDevices.isMine(d.key)) return;   // yours never alert
+        if (m == null || Watchlist.isSilenced(d) || MyDevices.isMine(d.key)) return;   // yours never alert
 
         long now = System.currentTimeMillis();
         Long last = lastAlerted.get(d.key);
@@ -629,7 +645,7 @@ public class ScanService extends Service {
         d.followSpanM = span;
         if (!d.following) return;
         sendToTak(this, d, "TAIL");                              // keep its marker moving with you
-        if (was || !prefs.getBoolean(KEY_FOLLOW_ALERTS, true)) return;
+        if (was || !prefs.getBoolean(KEY_FOLLOW_ALERTS, true) || Watchlist.isSilenced(d)) return;
         if (now - d.followAlertAt < FOLLOW_ALERT_EVERY) return;
         d.followAlertAt = now;
         String label = d.label();
@@ -673,7 +689,7 @@ public class ScanService extends Service {
             publishDrone(d);
         }
         int ri = droneRange(prefs);
-        if (ri == 0) return;
+        if (ri == 0 || Watchlist.isSilenced(d)) return;
         String id = r.label();
         if (r.emergency() && !r.emergAlerted) {
             r.emergAlerted = true;
@@ -717,6 +733,57 @@ public class ScanService extends Service {
         if (r.hasPilot()) LocalTak.publish(Cot.pilot(d, r));
         r.takAt = System.currentTimeMillis();
         d.takSentAt = r.takAt;
+    }
+
+    // ---------------------------------------------------------------- Wi-Fi + Bluetooth from one box
+
+    /** Max gap between a Wi-Fi and a Bluetooth address from the same chip (makers number them in a row). */
+    private static final long LINK_MAX_GAP = 4;
+    private static final long LINK_WINDOW = 10 * 60_000L;
+
+    /**
+     * Links a Wi-Fi radio and a Bluetooth radio heard in the last 10 minutes whose public addresses
+     * share a maker prefix and are within a few numbers of each other: most combo chips get
+     * consecutive addresses. Random addresses are left out.
+     */
+    private void linkPass() {
+        long now = System.currentTimeMillis();
+        List<Device> all = store.snapshot();
+        java.util.TreeMap<Long, Device> ble = new java.util.TreeMap<>();
+        for (Device d : all) {
+            d.linkKey = null;
+            if (d.type == Device.WIFI || d.randomMac || now - d.lastSeen > LINK_WINDOW) continue;
+            long v = macValue(d.address);
+            if (v >= 0) ble.put(v, d);
+        }
+        if (ble.isEmpty()) return;
+        for (Device w : all) {
+            if (w.type != Device.WIFI || w.randomMac || now - w.lastSeen > LINK_WINDOW) continue;
+            long v = macValue(w.address);
+            if (v < 0) continue;
+            Device best = null;
+            long bestGap = Long.MAX_VALUE;
+            for (java.util.Map.Entry<Long, Device> e : ble.subMap(v - LINK_MAX_GAP, true, v + LINK_MAX_GAP, true).entrySet()) {
+                long gap = Math.abs(e.getKey() - v);
+                if (gap == 0 || (e.getKey() >> 24) != (v >> 24)) continue;      // same maker prefix only
+                if (gap < bestGap) { bestGap = gap; best = e.getValue(); }
+            }
+            if (best != null && best.linkKey == null) {
+                w.linkKey = best.key;
+                best.linkKey = w.key;
+            }
+        }
+    }
+
+    static long macValue(String mac) {
+        if (mac == null) return -1;
+        String h = mac.replace(":", "").replace("-", "");
+        if (h.length() != 12) return -1;
+        try {
+            return Long.parseLong(h, 16);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // ---------------------------------------------------------------- my devices that go quiet
@@ -788,7 +855,7 @@ public class ScanService extends Service {
         d.trackerWithYou = with >= TRACKER_MIN_MS && moved >= TRACKER_MIN_M;
         if (!d.trackerWithYou) return;
         sendToTak(this, d, "TRACKER");
-        if (was || !prefs.getBoolean(KEY_TRACKER_ALERTS, true)) return;
+        if (was || !prefs.getBoolean(KEY_TRACKER_ALERTS, true) || Watchlist.isSilenced(d)) return;
         if (now - d.trackerAlertAt < TRACKER_ALERT_EVERY) return;
         d.trackerAlertAt = now;
         String what = d.sigs.isEmpty() ? "Tracker" : d.sigs.get(0);

@@ -311,6 +311,67 @@
    ]
   },
   {
+   "name": "Flock camera part (by name)",
+   "cat": "CCTV & ALPR",
+   "radio": "any",
+   "match": [
+    "name*FS Ext Battery",
+    "name^Penguin",
+    "name*Pigvision",
+    "name*flock"
+   ]
+  },
+  {
+   "name": "Possible Flock part (shared chip maker, weak guess)",
+   "cat": "CCTV & ALPR",
+   "radio": "any",
+   "match": [
+    "addr:58:8E:81",
+    "addr:CC:CC:CC",
+    "addr:EC:1B:BD",
+    "addr:90:35:EA",
+    "addr:04:0D:84",
+    "addr:F0:82:C0",
+    "addr:1C:34:F1",
+    "addr:38:5B:44",
+    "addr:94:34:69",
+    "addr:B4:E3:F9",
+    "addr:70:C9:4E",
+    "addr:3C:91:80",
+    "addr:D8:F3:BC",
+    "addr:80:30:49",
+    "addr:14:5A:FC",
+    "addr:74:4C:A1",
+    "addr:08:3A:88",
+    "addr:9C:2F:9D",
+    "addr:94:08:53",
+    "addr:E4:AA:EA"
+   ],
+   "fallback": true
+  },
+  {
+   "name": "Flock Safety (registered maker)",
+   "cat": "CCTV & ALPR",
+   "radio": "any",
+   "match": [
+    "addr:B4:1E:52"
+   ]
+  },
+  {
+   "name": "Fleet router (Inseego / Novatel)",
+   "cat": "Fleet",
+   "radio": "wifi",
+   "match": [
+    "vendor:Inseego",
+    "vendor:Novatel",
+    "addr:00:15:FF",
+    "addr:18:EE:86",
+    "addr:28:80:A2",
+    "addr:78:0C:71",
+    "addr:E0:86:14"
+   ]
+  },
+  {
    "name": "Flock Safety",
    "cat": "CCTV & ALPR",
    "radio": "any",
@@ -495,7 +556,8 @@
    "radio": "wifi",
    "match": [
     "name^Pineapple_",
-    "vendor:Hak5"
+    "vendor:Hak5",
+    "addr:00:13:37"
    ]
   },
   {
@@ -503,7 +565,23 @@
    "cat": "Hacking tools",
    "radio": "ble",
    "match": [
-    "word:Flipper"
+    "word:Flipper",
+    "service:3081",
+    "service:3082",
+    "service:3083",
+    "addr:0C:FA:22",
+    "addr:80:E1:26",
+    "addr:80:E1:27"
+   ]
+  },
+  {
+   "name": "Bluetooth serial module (HC-05 type, skimmers use these)",
+   "cat": "Hacking tools",
+   "radio": "ble",
+   "match": [
+    "name=HC-03",
+    "name=HC-05",
+    "name=HC-06"
    ]
   },
   {
@@ -547,7 +625,8 @@
    "match": [
     "vendor:Axon Enterprise",
     "vendor:Taser",
-    "word:Axon"
+    "word:Axon",
+    "addr:00:25:DF"
    ]
   },
   {
@@ -585,7 +664,17 @@
    "radio": "wifi",
    "match": [
     "vendor:Cradlepoint",
-    "word:Cradlepoint"
+    "word:Cradlepoint",
+    "addr:00:30:44",
+    "addr:00:E0:1C"
+   ]
+  },
+  {
+   "name": "Cradlepoint S700 vehicle router (likely)",
+   "cat": "Emergency vehicles",
+   "radio": "wifi",
+   "match": [
+    "tag:cp-s700"
    ]
   },
   {
@@ -1080,7 +1169,8 @@
    "radio": "ble",
    "match": [
     "name*Ray-Ban",
-    "name^RB Meta"
+    "name^RB Meta",
+    "service:FD5F"
    ]
   },
   {

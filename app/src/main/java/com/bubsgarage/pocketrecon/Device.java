@@ -33,6 +33,9 @@ public class Device {
     /** Decoded hints from the raw data, e.g. "findmy-airtag-away" (see ScanService.decodeApple). */
     public final HashSet<String> tags = new HashSet<>();
 
+    /** Key of a radio on the other band that looks like the same box (Wi-Fi + Bluetooth), or null. */
+    String linkKey;
+
     /** Drone Remote ID data, when this radio is a drone broadcasting it (else null). */
     RemoteId.Info rid;
     /** What a sensor says about itself (label to text), from Sensors.decode; null if nothing. */

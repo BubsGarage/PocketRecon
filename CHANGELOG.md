@@ -1,5 +1,16 @@
 # PocketRecon changelog
 
+## 1.2.0
+
+- **Safe mode** (CONFIG D): hides every name and address on screen, in exports and in reports, so screenshots are safe to share. Devices show as Wi-Fi #1A2B or Bluetooth #1A2B, and addresses keep only the maker prefix.
+- **Session report** (LOGS 7): a plain-English write-up saved to Downloads/PocketRecon, covering totals, anything worth a look, safety categories, the strongest signals and what kept showing up.
+- **Share for an AI summary** (LOGS 8): the same report with a short note for an AI app, copied and ready to share.
+- **Scan health** (SCAN 8): fresh versus reused Wi-Fi scans, scans Android turned down, Bluetooth broadcasts per minute, service uptime, with HEALTHY / THROTTLED / STALE and what to do.
+- **Mute rules** (WATCHLIST 5): silence everything matching a maker prefix, category or name. A mute beats watch entries and built-in alerts. Open a device and pick Mute everything like this.
+- **Same box:** a Wi-Fi radio and a Bluetooth radio with addresses in a row are linked on the device page. Two signs make the emergency vehicle guess say "likely".
+- **Cradlepoint S700** vehicle routers are recognized by maker plus network name.
+- New and better rules: Flock camera parts, Flipper Zero, HC-05 type serial modules (used in card skimmers), Inseego fleet routers, Ray-Ban Meta, WiFi Pineapple, more Axon and Cradlepoint addresses. 322 rules.
+
 ## 1.1.0
 
 - **Drones (Remote ID):** reads the broadcast drones are required to send, over Bluetooth (including long range on newer phones) and Wi-Fi (Android 11+). Shows the drone's ID, type, status, position, height, speed, heading and the pilot's spot. New DRONES line on the home screen and a Drones help page.

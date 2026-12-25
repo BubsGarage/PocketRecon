@@ -79,7 +79,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
     static final String KEY_NEWONLY = "newOnly";     // lists: only devices no baseline knows
     static final String KEY_SESSION = "session";
     static final String KEY_VIEW = "view";
-    static final String KEY_GROUPWIFI = "groupWifi";  // fold Wi-Fi radios with the same name into one row           // how far back the lists look
+    static final String KEY_GROUPWIFI = "groupWifi";
+    static final String KEY_SAFE = "safeMode";        // hide names and addresses for screenshots  // fold Wi-Fi radios with the same name into one row           // how far back the lists look
     private static final String[] VIEW_NAMES = {"LAST 2 MIN", "LAST 10 MIN", "LAST 30 MIN", "ALL KEPT"};
     private static final long[] VIEW_MS = {2 * 60_000L, 10 * 60_000L, 30 * 60_000L, Long.MAX_VALUE};
 
@@ -283,7 +284,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         if (booting || renderQueued) return;
         if (!(screen.equals("main") || screen.startsWith("list:") || screen.startsWith("dev:") || screen.equals("cats")
                 || screen.equals("mine") || screen.startsWith("find:") || screen.equals("follow")
-                || screen.startsWith("ssid:"))) return;
+                || screen.startsWith("ssid:") || screen.equals("health"))) return;
         renderQueued = true;
         handler.postDelayed(() -> {
             renderQueued = false;
@@ -316,6 +317,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         else if (screen.startsWith("find:")) buildFinder(rows, imgs, screen.substring(5));
         else if (screen.equals("follow")) buildFollowing(rows, imgs);
         else if (screen.startsWith("ssid:")) buildSsid(rows, imgs, screen.substring(5));
+        else if (screen.equals("health")) buildHealth(rows, imgs);
+        else if (screen.equals("mutes")) buildMutes(rows, imgs);
         else if (screen.equals("base")) buildBaselines(rows, imgs);
         else if (screen.startsWith("pickcat:")) buildPickCategory(rows, imgs, screen.substring(8));
         else if (screen.equals("themes")) buildThemes(rows, imgs);
@@ -419,20 +422,21 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         long now = System.currentTimeMillis();
         int wifi = 0, ble = 0, wifiNow = 0, bleNow = 0, hits = 0, inWin = 0;
         int emv = 0;
-        boolean emvCam = false, emvRouter = false;
+        boolean emvCam = false, emvRouter = false, emvSure = false;
         for (Device d : all) {
             boolean fresh = now - d.lastSeen <= STALE_MS;
             if (inView(d, now)) inWin++;
             if (fresh && d.cats.contains("Emergency vehicles")) {
                 emv++;
                 for (String sg : d.sigs) {
-                    if (sg.startsWith("Vehicle router")) emvRouter = true;
+                    if (sg.startsWith("Vehicle router") || sg.startsWith("Cradlepoint S700")) emvRouter = true;
                     else if (sg.startsWith("Axon") || sg.contains("video") || sg.contains("body cam")) emvCam = true;
                 }
+                if (d.tags.contains("cp-s700") || d.linkKey != null) emvSure = true;
             }
             if (d.type == Device.WIFI) { wifi++; if (fresh) wifiNow++; }
             else { ble++; if (fresh) bleNow++; }
-            if (d.watchMatch != null && !Watchlist.isMuted(d.key) && !MyDevices.isMine(d.key)) hits++;
+            if (d.watchMatch != null && !Watchlist.isSilenced(d) && !MyDevices.isMine(d.key)) hits++;
         }
 
         rows.add(new TermView.Row());
@@ -498,8 +502,10 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         st.add(label("ATAK").add(fit(at, W - 10), at.equals("ATAK connected") ? STN : at.equals("off") ? DIM : at.startsWith("error") ? ALERT : SUB, false));
         String em = emv == 0 ? "none nearby"
                 : emvCam && emvRouter ? "body cam + vehicle router: likely"
+                : emvSure ? "vehicle router, two signs: likely"
                 : emv + (emv == 1 ? " device" : " devices") + " (best guess)";
-        st.add(label("EMERGENCY").add(fit(em, W - 10), emv == 0 ? DIM : emvCam && emvRouter ? ALERT : HOT, emv > 0));
+        boolean emvLikely = (emvCam && emvRouter) || emvSure;
+        st.add(label("EMERGENCY").add(fit(em, W - 10), emv == 0 ? DIM : emvLikely ? ALERT : HOT, emv > 0));
         int drones = 0;
         double nearest = Double.MAX_VALUE;
         boolean droneEmerg = false;
@@ -538,6 +544,9 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         sc.add(item(sS, 5, "My devices", SEC0, "[" + MyDevices.count() + "]", HOT, c -> go("mine")));
         sc.add(item(sS, 6, "Following", SEC0, "[" + tails + "]", tails > 0 ? ALERT : HOT, c -> go("follow")));
         sc.add(item(sS, 7, "Clear list", SEC0, null, HOT, c -> clearList()));
+        String hs = Health.status(ScanService.wifiIntervalNow);
+        sc.add(item(sS, 8, "Scan health", SEC0, "[" + hs + "]",
+                hs.equals(Health.HEALTHY) ? HOT : hs.equals(Health.STOPPED) ? DIM : ALERT, c -> go("health")));
         section(rows, sS, 'S', "SCAN", sc);
 
         // [A] ATAK
@@ -565,6 +574,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         wl.add(item(sW, 3, "Add entry", SEC0, null, HOT, c -> addWatchEntry()));
         int muted = Watchlist.mutedCount();
         wl.add(item(sW, 4, "Unmute all", SEC0, "[" + muted + "]", muted > 0 ? HOT : DIM, c -> unmuteAll()));
+        int mrules = Watchlist.muteRules().size();
+        wl.add(item(sW, 5, "Mute rules", SEC0, "[" + mrules + "]", mrules > 0 ? HOT : DIM, c -> go("mutes")));
         section(rows, sW, 'W', "WATCHLIST", wl);
 
         // [B] BASELINE
@@ -605,6 +616,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         lg.add(item(sL, 4, "Export JSON", SEC0, "[DATA]", SUB, c -> export("json")));
         lg.add(item(sL, 5, "Export KML", SEC0, "[MAP]", SUB, c -> export("kml")));
         lg.add(item(sL, 6, "Export all three", SEC0, null, HOT, c -> export("all")));
+        lg.add(item(sL, 7, "Session report", SEC0, "[TEXT]", SUB, c -> sessionReport(false)));
+        lg.add(item(sL, 8, "Share for an AI summary", SEC0, null, HOT, c -> sessionReport(true)));
         section(rows, sL, 'L', "LOGS", lg);
 
         // [C] CONFIG
@@ -655,6 +668,13 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             showMessage(n == 0 ? "Drone alerts off" : "Alerts for drones within "
                     + ScanService.DRONE_RANGE_NAMES[n].toLowerCase(Locale.US) + ", and any emergency", HOT);
         }));
+        boolean sf = safe();
+        cf.add(item(sC, 13, "Safe mode (hide names)", SEC0, sf ? "[ON]" : "[OFF]", sf ? ALERT : DIM, c -> {
+            prefs.edit().putBoolean(KEY_SAFE, !safe()).apply();
+            render(false);
+            showMessage(safe() ? "Safe mode on: names and addresses are hidden on screen and in exports"
+                    : "Safe mode off", HOT);
+        }));
         section(rows, sC, 'C', "CONFIG", cf);
 
         // [H] HELP
@@ -680,13 +700,39 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         rows.add(new TermView.Row());
     }
 
+    // ---------------------------------------------------------------- safe mode
+
+    private boolean safe() { return prefs.getBoolean(KEY_SAFE, false); }
+
+    /** A short stable tag for a device, so hidden rows can still be told apart. */
+    private static String tag(String key) {
+        return String.format(Locale.US, "%04X", key.hashCode() & 0xFFFF);
+    }
+
+    /** The name to show: the real one, or a stand-in in Safe mode. */
+    private String sName(Device d, String shown) {
+        if (!safe()) return shown;
+        return (d.type == Device.WIFI ? "Wi-Fi #" : "Bluetooth #") + tag(d.key);
+    }
+
+    /** The address to show: in Safe mode only the maker prefix stays. */
+    private String sAddr(String a) {
+        if (!safe() || a == null || a.length() < 8) return a;
+        return a.substring(0, 8) + ":••:••:••";
+    }
+
+    /** A Wi-Fi network name to show. */
+    private String sSsid(String name) {
+        return safe() ? "Network #" + tag(name) : name;
+    }
+
     /** "RX ONLY  ·  [ SCANNING ]  v0.1" — the state always shows, the version only if it fits. */
     private TermView.Row modeLine(TermView.Row r, int width) {
         boolean run = store.scanning;
         String badge = run ? " SCANNING " : " IDLE ";
         String ver = "  v" + versionName();
-        String head = "RX ONLY  ·  ";
-        if (head.length() + badge.length() + ver.length() > width) head = "RX ONLY · ";
+        String head = safe() ? "SAFE MODE  ·  " : "RX ONLY  ·  ";
+        if (head.length() + badge.length() + ver.length() > width) head = safe() ? "SAFE MODE · " : "RX ONLY · ";
         if (head.length() + badge.length() > width) head = "";
         r.add(head, SUB).add(badge, run ? STN : DIM, true, true);
         if (head.length() + badge.length() + ver.length() <= width) r.add(ver, DIM);
@@ -847,7 +893,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         for (Device d : aps) {
             if (d.rssi > best.rssi) best = d;
             newest = Math.max(newest, d.lastSeen);
-            if (d.watchMatch != null && !Watchlist.isMuted(d.key)) hit = true;
+            if (d.watchMatch != null && !Watchlist.isSilenced(d)) hit = true;
             vendors.add(d.vendor);
         }
         boolean stale = now - newest > STALE_MS;
@@ -856,7 +902,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                 .add("W ", SEC0)
                 .add(String.format(Locale.US, "%4d ", best.rssi), stale ? DIM : SUB, false)
                 .add(meter(best.rssi), stale ? DIM : HOT)
-                .add(" " + fit(name + " ×" + aps.size(), W - 13), hit ? ALERT : stale ? STN_OLD : STN, !stale);
+                .add(" " + fit(sSsid(name) + " ×" + aps.size(), W - 13), hit ? ALERT : stale ? STN_OLD : STN, !stale);
         r1.tap = tap;
         r1.pressTok = SEC0;
         out.add(r1);
@@ -881,7 +927,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         List<Device> aps = new ArrayList<>();
         for (Device d : store.snapshot()) if (d.type == Device.WIFI && d.name.equals(name) && inView(d, now)) aps.add(d);
         Collections.sort(aps, (a, b) -> Integer.compare(b.rssi, a.rssi));
-        pageHeader(rows, imgs, "WI-FI NAME", fit(name, COLS - 10));
+        pageHeader(rows, imgs, "WI-FI NAME", fit(sSsid(name), COLS - 10));
         List<TermView.Row> c = new ArrayList<>();
         c.add(new TermView.Row().noPress());
         c.add(new TermView.Row().add(aps.size() + (aps.size() == 1 ? " access point" : " access points")
@@ -899,13 +945,13 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
     private void addDeviceRows(List<TermView.Row> out, Device d) {
         long now = System.currentTimeMillis();
         boolean stale = now - d.lastSeen > STALE_MS;
-        boolean muted = Watchlist.isMuted(d.key);
+        boolean muted = Watchlist.isSilenced(d);
         boolean watched = d.watchMatch != null && !muted;
         boolean mine = MyDevices.isMine(d.key);
         if (mine) watched = false;
         int nameTok = watched ? ALERT : muted ? DIM : stale ? STN_OLD : mine ? HOT : STN;
         final String key = d.key;
-        String shownName = mine ? "★ " + MyDevices.nickname(d.key, d.label()) : d.label();
+        String shownName = mine ? "★ " + sName(d, MyDevices.nickname(d.key, d.label())) : sName(d, d.label());
         if ((d.following || d.trackerWithYou) && !mine) {
             shownName = "⚠ " + shownName;
             nameTok = ALERT;
@@ -923,7 +969,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
 
         // line 2: MAC address, with how long ago on the right
         String age = (Baselines.isNew(d) && !mine ? "NEW " : "") + shortAge(now - d.lastSeen);
-        String mac = "  " + d.address + (d.randomMac ? " (random)" : "");
+        String mac = "  " + sAddr(d.address) + (d.randomMac ? " (random)" : "");
         TermView.Row r2 = new TermView.Row()
                 .add(pad(fit(mac, W - age.length() - 1), W - age.length()), stale ? DIM : SEC0, false)
                 .add(age, DIM, false);
@@ -1044,13 +1090,14 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         boolean muted = Watchlist.isMuted(d.key);
         final boolean mine = MyDevices.isMine(d.key);
         pageHeader(rows, imgs, d.type == Device.WIFI ? "WI-FI DEVICE" : "BLUETOOTH DEVICE",
-                mine ? "★ " + MyDevices.nickname(d.key, d.label()) : d.label());
+                mine ? "★ " + sName(d, MyDevices.nickname(d.key, d.label())) : sName(d, d.label()));
 
         List<TermView.Row> c = new ArrayList<>();
         c.add(new TermView.Row().noPress());
-        if (mine) kv(c, "MINE", "★ " + MyDevices.nickname(d.key, d.label()) + "  (no alerts)", HOT);
-        kv(c, "NAME", d.label(), d.name.isEmpty() ? DIM : STN);
-        kv(c, "ADDRESS", d.address + (d.randomMac ? "  (random)" : ""), SEC0);
+        if (mine) kv(c, "MINE", "★ " + sName(d, MyDevices.nickname(d.key, d.label())) + "  (no alerts)", HOT);
+        kv(c, "NAME", sName(d, d.label()), d.name.isEmpty() ? DIM : STN);
+        kv(c, "ADDRESS", sAddr(d.address) + (d.randomMac ? "  (random)" : ""), SEC0);
+        if (safe()) kv(c, "SAFE MODE", "names and addresses hidden", DIM);
         kv(c, "VENDOR", d.vendor.isEmpty() ? "unknown" : d.vendor, d.vendor.isEmpty() ? DIM : SEC0);
         if (!d.detail.isEmpty()) kv(c, "DETAILS", d.detail, SEC0);
         String fm = null;
@@ -1072,6 +1119,13 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             kv(c, "TRACKER", (net.isEmpty() ? "" : net + " · ") + (away ? "AWAY from its owner" : "owner nearby"),
                     away ? ALERT : SEC0);
         }
+        final Device linked = d.linkKey == null ? null : findDevice(d.linkKey);
+        if (linked != null) {
+            kv(c, "SAME BOX", (linked.type == Device.WIFI ? "Wi-Fi " : "Bluetooth ") + sAddr(linked.address)
+                    + (linked.cats.isEmpty() ? "" : " · " + linked.cats.get(0)) + "  (best guess: the addresses are in a row)", HOT);
+        }
+        String muteRule = Watchlist.muteRuleMatch(d);
+        if (muteRule != null) kv(c, "MUTED", "by the rule \"" + muteRule + "\": no alerts", DIM);
         if (d.rid != null) droneRows(c, d.rid);
         if (d.readings != null && !d.readings.isEmpty()) {
             c.add(new TermView.Row().noPress());
@@ -1129,6 +1183,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         if (!d.randomMac && d.address.length() >= 8) {
             c.add(button("Watch vendor " + d.address.substring(0, 8), HOT, () -> addWatch(d.address.substring(0, 8))));
         }
+        if (linked != null) c.add(button("Open the same-box radio", HOT, () -> go("dev:" + linked.key)));
+        c.add(button("Mute everything like this...", SEC0, () -> muteLike(d)));
         c.add(button(muted ? "Unmute this device" : "Mute this device", muted ? HOT : SEC0, () -> {
             Watchlist.setMuted(d.key, !muted);
             render(false);
@@ -1237,7 +1293,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             boolean hit = false;
             for (Device d : devs) {
                 if (now - d.lastSeen <= STALE_MS) fresh++;
-                if (d.watchMatch != null && !Watchlist.isMuted(d.key) && !MyDevices.isMine(d.key)) hit = true;
+                if (d.watchMatch != null && !Watchlist.isSilenced(d) && !MyDevices.isMine(d.key)) hit = true;
             }
             if (!first) c.add(new TermView.Row().noPress());
             first = false;
@@ -1942,9 +1998,9 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                 String status = d == null ? "not heard" : shortAge(now - d.lastSeen) + " ago";
                 TermView.Row r1 = new TermView.Row()
                         .add(m.type == Device.WIFI ? "W " : "B ", SEC0)
-                        .add("★ " + pad(fit(m.nickname, W - 4 - status.length() - 1), W - 4 - status.length()), fresh ? HOT : STN_OLD)
+                        .add("★ " + pad(fit(safe() ? "My device #" + tag(m.key) : m.nickname, W - 4 - status.length() - 1), W - 4 - status.length()), fresh ? HOT : STN_OLD)
                         .add(" " + status, fresh ? STN : DIM, false);
-                TermView.Row r2 = new TermView.Row().add(fit("  " + m.address
+                TermView.Row r2 = new TermView.Row().add(fit("  " + sAddr(m.address)
                         + (m.vendor.isEmpty() ? "" : "  " + m.vendor), W), d == null ? DIM : SEC0, false);
                 TermView.Tap t = col -> {
                     if (d != null) go("dev:" + m.key);
@@ -2035,7 +2091,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             pageHeader(rows, imgs, "FINDER", "That device is no longer in the list");
             return;
         }
-        String label = MyDevices.isMine(d.key) ? "★ " + MyDevices.nickname(d.key, d.label()) : d.label();
+        String label = MyDevices.isMine(d.key) ? "★ " + sName(d, MyDevices.nickname(d.key, d.label())) : sName(d, d.label());
         pageHeader(rows, imgs, "FINDER", label);
         long now = System.currentTimeMillis();
         long ago = now - d.lastSeen;
@@ -2145,7 +2201,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             final String key = d.key;
             boolean flag = d.following || d.trackerWithYou;
             int tok = flag ? ALERT : STN;
-            String nm = d.trackerWithYou && !d.sigs.isEmpty() ? d.sigs.get(0) : d.label();
+            String nm = d.trackerWithYou && !d.sigs.isEmpty() ? d.sigs.get(0) : sName(d, d.label());
             TermView.Row r1 = new TermView.Row().add(flag ? "⚠ " : "· ", tok)
                     .add(fit(nm, W - 2), tok, flag);
             String info = d.trackerWithYou
@@ -2153,7 +2209,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                     : d.places.size() + " places · " + String.format(Locale.US, "%.1f km", d.followSpanM / 1000)
                     + " · last " + shortAge(now - d.lastSeen) + " ago";
             TermView.Row r2 = new TermView.Row().add(fit("  " + info, W), SEC0, false);
-            TermView.Row r3 = new TermView.Row().add(fit("  " + d.address + (d.vendor.isEmpty() ? "" : "  " + d.vendor), W), DIM, false);
+            TermView.Row r3 = new TermView.Row().add(fit("  " + sAddr(d.address) + (d.vendor.isEmpty() ? "" : "  " + d.vendor), W), DIM, false);
             for (TermView.Row r : new TermView.Row[]{r1, r2, r3}) {
                 r.tap = col -> go("dev:" + key);
                 r.pressTok = SEC0;
@@ -2326,9 +2382,9 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                 + "span_m,last_lat,last_lon\n");
         for (Device d : all) {
             b.append(d.type == Device.WIFI ? "wifi" : "ble").append(',')
-                    .append(d.address).append(',')
-                    .append(csv(d.name)).append(',')
-                    .append(csv(MyDevices.isMine(d.key) ? MyDevices.nickname(d.key, "") : "")).append(',')
+                    .append(sAddr(d.address)).append(',')
+                    .append(csv(safe() ? sName(d, "") : d.name)).append(',')
+                    .append(csv(MyDevices.isMine(d.key) && !safe() ? MyDevices.nickname(d.key, "") : "")).append(',')
                     .append(csv(d.vendor)).append(',')
                     .append(csv(String.join("; ", d.cats))).append(',')
                     .append(csv(String.join("; ", d.sigs))).append(',')
@@ -2357,9 +2413,9 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         for (Device d : all) {
             org.json.JSONObject o = new org.json.JSONObject();
             o.put("type", d.type == Device.WIFI ? "wifi" : "ble");
-            o.put("address", d.address);
-            o.put("name", d.name);
-            if (MyDevices.isMine(d.key)) o.put("my_nickname", MyDevices.nickname(d.key, ""));
+            o.put("address", sAddr(d.address));
+            o.put("name", safe() ? sName(d, "") : d.name);
+            if (MyDevices.isMine(d.key) && !safe()) o.put("my_nickname", MyDevices.nickname(d.key, ""));
             o.put("vendor", d.vendor);
             o.put("details", d.detail);
             o.put("categories", new org.json.JSONArray(d.cats));
@@ -2408,8 +2464,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             if (Double.isNaN(d.lastLat)) continue;
             n++;
             String style = d.following ? "tail" : d.watchMatch != null ? "watch" : "dev";
-            String nm = MyDevices.isMine(d.key) ? MyDevices.nickname(d.key, d.label()) : d.label();
-            String desc = (d.type == Device.WIFI ? "Wi-Fi " : "BLE ") + d.address
+            String nm = sName(d, MyDevices.isMine(d.key) ? MyDevices.nickname(d.key, d.label()) : d.label());
+            String desc = (d.type == Device.WIFI ? "Wi-Fi " : "BLE ") + sAddr(d.address)
                     + (d.vendor.isEmpty() ? "" : "\nVendor: " + d.vendor)
                     + "\nCategory: " + (d.cats.isEmpty() ? Signatures.UNMATCHED : String.join(", ", d.cats))
                     + "\nBest " + d.bestRssi + " dBm, heard " + d.seenCount + " times"
@@ -2521,6 +2577,312 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                 })
                 .setNegativeButton("OK", null)
                 .show();
+    }
+
+    // ---------------------------------------------------------------- scan health
+
+    private void buildHealth(List<TermView.Row> rows, List<TermView.Img> imgs) {
+        long now = System.currentTimeMillis();
+        long wi = ScanService.wifiIntervalNow;
+        String st = Health.status(wi);
+        pageHeader(rows, imgs, "SCAN HEALTH", "Is the scanner hearing things?");
+        List<TermView.Row> c = new ArrayList<>();
+        c.add(new TermView.Row().noPress());
+        int tok = st.equals(Health.HEALTHY) ? STN : st.equals(Health.STOPPED) ? DIM : ALERT;
+        c.add(label("STATE").add(" " + st + " ", tok, true, true));
+        for (String l : wrap(Health.advice(st), W)) c.add(new TermView.Row().add(l, SUB, false).noPress());
+        c.add(new TermView.Row().noPress());
+
+        c.add(new TermView.Row().add("── WI-FI " + rep('─', W - 9), SEC0).noPress());
+        kv(c, "EVERY", (wi / 1000) + " s asked (" + ScanService.PRESETS[preset()] + ")", SEC0);
+        kv(c, "ASKED", Health.wifiRequests + " scans · " + Health.wifiRejected + " turned down", Health.wifiRejected > 0 ? HOT : SEC0);
+        kv(c, "RESULTS", Health.wifiFresh + " fresh · " + Health.wifiCached + " reused", SEC0);
+        kv(c, "LAST NEW", Health.lastFresh == 0 ? "none yet" : shortAge(now - Health.lastFresh) + " ago",
+                Health.lastFresh == 0 || now - Health.lastFresh > 3 * wi ? ALERT : STN);
+        long gap = Health.avgFreshGap();
+        if (gap > 0) kv(c, "REALLY", "a fresh scan every " + shortAge(gap) + " on average", SEC0);
+        c.add(new TermView.Row().noPress());
+
+        c.add(new TermView.Row().add("── BLUETOOTH " + rep('─', W - 13), SEC0).noPress());
+        kv(c, "HEARD", Health.blePerMinute() + " broadcasts in the last minute", STN);
+        kv(c, "TOTAL", Health.bleCallbacks + " broadcasts this run", SEC0);
+        kv(c, "LAST", Health.lastAdv == 0 ? "none yet" : shortAge(now - Health.lastAdv) + " ago",
+                Health.lastAdv == 0 || now - Health.lastAdv > 60_000 ? ALERT : STN);
+        kv(c, "STARTS", Health.bleStarts + " (it restarts every 10 min on purpose)", SEC0);
+        if (Health.bleFails > 0) kv(c, "FAILED", Health.bleFails + " times, last code " + Health.lastBleError
+                + " " + bleErrorText(Health.lastBleError), ALERT);
+        c.add(new TermView.Row().noPress());
+
+        c.add(new TermView.Row().add("── SERVICE " + rep('─', W - 11), SEC0).noPress());
+        kv(c, "RUNNING", Health.serviceStart == 0 ? "no" : "for " + shortAge(now - Health.serviceStart), Health.serviceStart == 0 ? DIM : STN);
+        kv(c, "RUNS", Health.serviceStarts + " since the app opened", SEC0);
+        kv(c, "KEPT", store.snapshot().size() + " devices in memory", SEC0);
+        kv(c, "BATTERY", batteryOk() ? "not limited" : "Android may pause scans: CONFIG 4", batteryOk() ? SEC0 : ALERT);
+        c.add(new TermView.Row().noPress());
+        for (String l : wrap("Fresh means Android really scanned. Reused means it handed back the last results, which happens when it throttles Wi-Fi.", W))
+            c.add(new TermView.Row().add(l, DIM, false).noPress());
+        c.add(new TermView.Row().noPress());
+        frame(rows, c);
+    }
+
+    private static String bleErrorText(int code) {
+        switch (code) {
+            case 1: return "(already running)";
+            case 2: return "(phone couldn't register the scan)";
+            case 3: return "(Bluetooth internal error)";
+            case 4: return "(not supported)";
+            case 5: return "(out of hardware resources)";
+            case 6: return "(started too often; Android paused it)";
+            default: return "";
+        }
+    }
+
+    // ---------------------------------------------------------------- mute rules
+
+    private void buildMutes(List<TermView.Row> rows, List<TermView.Img> imgs) {
+        List<String> rules = Watchlist.muteRules();
+        pageHeader(rows, imgs, "MUTE RULES", rules.size() + (rules.size() == 1 ? " rule" : " rules"));
+        List<TermView.Row> c = new ArrayList<>();
+        c.add(new TermView.Row().noPress());
+        for (String l : wrap("Anything matching a mute rule never alerts: not a watch hit, tracker, following or drone alert. "
+                + "It still shows in the lists and exports. A mute beats a watch entry.", W))
+            c.add(new TermView.Row().add(l, DIM, false).noPress());
+        c.add(new TermView.Row().noPress());
+        for (String l : wrap("Patterns work like the watchlist: AA:BB:CC for a maker prefix, cat:Audio for a category, any other text matches a name or vendor.", W))
+            c.add(new TermView.Row().add(l, DIM, false).noPress());
+        c.add(new TermView.Row().noPress());
+        c.add(button("Add a mute rule", HOT, () -> textDialog("ADD MUTE RULE",
+                "A maker prefix (AA:BB:CC), cat:Category, or text in a name or vendor.", "", false, v -> {
+                    Watchlist.addMuteRule(v);
+                    rematchAll();
+                    render(false);
+                    return true;
+                })));
+        c.add(new TermView.Row().noPress());
+        if (rules.isEmpty()) c.add(new TermView.Row().add("No mute rules yet. Open a device and pick Mute everything like this.", DIM, false).noPress());
+        long now = System.currentTimeMillis();
+        for (final String r : rules) {
+            int n = 0;
+            for (Device d : store.snapshot()) if (inView(d, now) && r.equals(Watchlist.muteRuleMatch(d))) n++;
+            TermView.Row row = new TermView.Row().add("× ", ALERT).add(pad(fit(r, W - 12), W - 12), STN, true)
+                    .add(String.format(Locale.US, "%8s", n + " now"), DIM, false);
+            row.tap = col -> confirm("Remove the mute rule \"" + r + "\"?", () -> {
+                Watchlist.removeMuteRule(r);
+                render(false);
+            });
+            row.pressTok = SEC0;
+            c.add(row);
+        }
+        c.add(new TermView.Row().noPress());
+        frame(rows, c);
+    }
+
+    /** Offers mute rules that would cover this device and others like it. */
+    private void muteLike(Device d) {
+        List<String> labels = new ArrayList<>(), values = new ArrayList<>();
+        if (!d.randomMac && d.address.length() >= 8) {
+            labels.add("Maker prefix " + d.address.substring(0, 8) + (d.vendor.isEmpty() ? "" : " (" + d.vendor + ")"));
+            values.add(d.address.substring(0, 8));
+        }
+        if (!d.name.isEmpty()) {
+            labels.add("Name containing \"" + (safe() ? "(hidden)" : d.name) + "\"");
+            values.add(d.name);
+        }
+        if (!d.vendor.isEmpty() && !d.randomMac) {
+            labels.add("Vendor \"" + d.vendor + "\"");
+            values.add(d.vendor);
+        }
+        for (String cat : d.cats) {
+            labels.add("Everything in " + cat);
+            values.add("cat:" + cat);
+        }
+        if (labels.isEmpty()) {
+            showMessage("Nothing to build a rule from. Use Mute this device.", DIM);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Mute everything like this")
+                .setItems(labels.toArray(new String[0]), (dlg, which) -> {
+                    String v = values.get(which);
+                    Watchlist.addMuteRule(v);
+                    rematchAll();
+                    showMessage("Muted: " + labels.get(which), HOT);
+                    render(false);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    // ---------------------------------------------------------------- session report
+
+    /** A plain-English write-up of what this session heard. ai = add a prompt for an AI to summarize it. */
+    private void sessionReport(boolean ai) {
+        List<Device> all = store.snapshot();
+        if (all.isEmpty()) {
+            showMessage("Nothing heard yet", DIM);
+            return;
+        }
+        for (Device d : all) Signatures.classify(d);
+        String text = buildReport(all);
+        if (ai) {
+            text = "Below is a session report from PocketRecon, a receive-only Wi-Fi and Bluetooth scanner for Android. "
+                    + "Please summarize it in plain language: what kind of place this looks like, what stands out, anything "
+                    + "that kept showing up, and anything worth a second look. Use only the data below. Signal strength is "
+                    + "not distance or direction, names and vendors are best guesses, and phones change their addresses, "
+                    + "so one gadget can look like several. Don't guess who owns anything or what anyone intends.\n\n" + text;
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PocketRecon report", text));
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_SUBJECT, "PocketRecon session report");
+            i.putExtra(Intent.EXTRA_TEXT, text);
+            try {
+                startActivity(Intent.createChooser(i, "Send to an AI app"));
+                showMessage("Report copied too, ready to paste", HOT);
+            } catch (Exception e) {
+                showMessage("Copied. Paste it into your AI app.", HOT);
+            }
+            return;
+        }
+        String name = fileBase() + "_report.txt";
+        Uri u = saveDownload(name, "text/plain", text);
+        if (u == null) {
+            showMessage("Couldn't save the report", ALERT);
+            return;
+        }
+        final String body = text;
+        new AlertDialog.Builder(this)
+                .setTitle("Saved the report")
+                .setMessage("In " + (Build.VERSION.SDK_INT >= 29 ? "Downloads/PocketRecon" : "the app's exports folder") + ":\n\n" + name)
+                .setPositiveButton("Share", (dlg, w) -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_TEXT, body);
+                    try {
+                        startActivity(Intent.createChooser(i, "Share the report"));
+                    } catch (Exception e) {
+                        showMessage("No app to share with", ALERT);
+                    }
+                })
+                .setNegativeButton("OK", null).show();
+    }
+
+    private String buildReport(List<Device> all) {
+        long now = System.currentTimeMillis();
+        SimpleDateFormat df = new SimpleDateFormat("EEE MMM d yyyy, h:mm a", Locale.US);
+        SimpleDateFormat tf = new SimpleDateFormat("h:mm a", Locale.US);
+        StringBuilder b = new StringBuilder();
+        long first = Long.MAX_VALUE, last = 0;
+        int wifi = 0, ble = 0, random = 0, vendors = 0;
+        java.util.TreeMap<String, Integer> cats = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Device d : all) {
+            if (d.firstSeen > 0) first = Math.min(first, d.firstSeen);
+            last = Math.max(last, d.lastSeen);
+            if (d.type == Device.WIFI) wifi++; else ble++;
+            if (d.randomMac) random++;
+            if (!d.vendor.isEmpty() && !d.randomMac) vendors++;
+            if (d.cats.isEmpty()) cats.merge("Unknown", 1, Integer::sum);
+            for (String c : d.cats) cats.merge(c, 1, Integer::sum);
+        }
+        b.append("POCKETRECON SESSION REPORT\n");
+        b.append("==========================\n");
+        b.append("Session:  ").append(store.sessionName.isEmpty() ? "unnamed" : store.sessionName).append('\n');
+        b.append("Made:     ").append(df.format(new Date(now))).append('\n');
+        if (first < Long.MAX_VALUE) b.append("Covers:   ").append(df.format(new Date(first))).append(" to ").append(tf.format(new Date(last)))
+                .append(" (").append(shortAge(last - first)).append(")\n");
+        b.append("App:      PocketRecon ").append(versionName()).append(", receive-only").append(safe() ? ", Safe mode (names and addresses hidden)" : "").append("\n\n");
+
+        b.append("TOTALS\n");
+        b.append("- ").append(all.size()).append(" devices kept: ").append(wifi).append(" Wi-Fi, ").append(ble).append(" Bluetooth\n");
+        b.append("- ").append(random).append(" use random (private) addresses; ").append(vendors).append(" have a known maker\n\n");
+
+        b.append("WORTH A LOOK\n");
+        int flagged = 0;
+        for (Device d : all) {
+            if (MyDevices.isMine(d.key)) continue;
+            String why = null;
+            if (d.trackerWithYou) why = "tracker stayed with you for " + ((now - d.trackerSince) / 60_000) + " min";
+            else if (d.following) why = "heard at " + d.places.size() + " places over " + String.format(Locale.US, "%.1f km", d.followSpanM / 1000);
+            else if (d.rid != null) why = "drone (Remote ID)" + (d.rid.hasPos() && store.hasFix()
+                    ? ", " + RemoteId.dist(ScanService.distM(store.phoneLat, store.phoneLon, d.rid.lat, d.rid.lon)) + " away" : "")
+                    + (d.rid.emergency() ? ", EMERGENCY" : "");
+            else if (d.watchMatch != null && !Watchlist.isSilenced(d)) why = "watchlist hit (" + d.watchMatch + ")";
+            if (why == null) continue;
+            flagged++;
+            b.append("- ").append(reportName(d)).append(": ").append(why).append('\n');
+        }
+        if (flagged == 0) b.append("- Nothing flagged: no trackers with you, nothing following, no drones, no watch hits.\n");
+        b.append('\n');
+
+        b.append("SAFETY CATEGORIES\n");
+        int safetyAny = 0;
+        for (String cat : Signatures.SAFETY_FIRST) {
+            List<Device> in = new ArrayList<>();
+            for (Device d : all) if (d.cats.contains(cat) && !MyDevices.isMine(d.key)) in.add(d);
+            if (in.isEmpty()) continue;
+            safetyAny++;
+            Collections.sort(in, (x, y) -> Integer.compare(y.bestRssi, x.bestRssi));
+            b.append("- ").append(cat).append(": ").append(in.size()).append('\n');
+            for (int i = 0; i < Math.min(5, in.size()); i++) {
+                Device d = in.get(i);
+                b.append("    ").append(reportName(d)).append(" · best ").append(d.bestRssi).append(" dBm · heard ")
+                        .append(d.seenCount).append("x").append(d.sigs.isEmpty() ? "" : " · " + d.sigs.get(0)).append('\n');
+            }
+        }
+        if (safetyAny == 0) b.append("- None heard.\n");
+        b.append('\n');
+
+        b.append("ALL CATEGORIES\n");
+        List<java.util.Map.Entry<String, Integer>> ce = new ArrayList<>(cats.entrySet());
+        Collections.sort(ce, (x, y) -> Integer.compare(y.getValue(), x.getValue()));
+        for (java.util.Map.Entry<String, Integer> e : ce) b.append("- ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
+        b.append('\n');
+
+        List<Device> strong = new ArrayList<>(all);
+        Collections.sort(strong, (x, y) -> Integer.compare(y.bestRssi, x.bestRssi));
+        b.append("STRONGEST SIGNALS (closest, roughly)\n");
+        for (int i = 0; i < Math.min(10, strong.size()); i++) {
+            Device d = strong.get(i);
+            b.append("- ").append(d.bestRssi).append(" dBm  ").append(reportName(d))
+                    .append(d.cats.isEmpty() ? "" : " · " + d.cats.get(0)).append('\n');
+        }
+        b.append('\n');
+
+        List<Device> stay = new ArrayList<>();
+        for (Device d : all) if (d.firstSeen > 0 && d.lastSeen - d.firstSeen >= 30 * 60_000L && !MyDevices.isMine(d.key)) stay.add(d);
+        Collections.sort(stay, (x, y) -> Long.compare(y.lastSeen - y.firstSeen, x.lastSeen - x.firstSeen));
+        b.append("KEPT SHOWING UP (heard over 30+ minutes)\n");
+        if (stay.isEmpty()) b.append("- None.\n");
+        for (int i = 0; i < Math.min(10, stay.size()); i++) {
+            Device d = stay.get(i);
+            b.append("- ").append(reportName(d)).append(" · ").append(shortAge(d.lastSeen - d.firstSeen))
+                    .append(" · heard ").append(d.seenCount).append("x\n");
+        }
+        b.append('\n');
+
+        if (Baselines.onCount() > 0) {
+            int fresh = 0;
+            for (Device d : all) if (Baselines.isNew(d)) fresh++;
+            b.append("BASELINE\n- ").append(fresh).append(" of ").append(all.size()).append(" aren't in any baseline (NEW)\n\n");
+        }
+
+        b.append("SCAN HEALTH\n");
+        b.append("- State: ").append(Health.status(ScanService.wifiIntervalNow)).append('\n');
+        b.append("- Wi-Fi: ").append(Health.wifiFresh).append(" fresh scans, ").append(Health.wifiCached).append(" reused, ")
+                .append(Health.wifiRejected).append(" turned down by Android\n");
+        b.append("- Bluetooth: ").append(Health.bleCallbacks).append(" broadcasts heard this run\n\n");
+
+        b.append("KEEP IN MIND\n");
+        b.append("- PocketRecon only listens. It never connects to or pairs with anything.\n");
+        b.append("- Signal strength hints at distance; it is not a distance or a direction.\n");
+        b.append("- Phones and many gadgets change their address, so one gadget can show up as several.\n");
+        b.append("- Names, makers and categories are best guesses from what each device broadcasts.\n");
+        b.append("- Not hearing something doesn't prove it isn't there. Android limits Wi-Fi scans to about 4 every 2 minutes.\n");
+        return b.toString();
+    }
+
+    private String reportName(Device d) {
+        String n = d.label();
+        if (MyDevices.isMine(d.key)) n = MyDevices.nickname(d.key, n);
+        return sName(d, n) + " [" + (d.type == Device.WIFI ? "Wi-Fi " : "BT ") + sAddr(d.address) + "]";
     }
 
     // ---------------------------------------------------------------- scan presets
