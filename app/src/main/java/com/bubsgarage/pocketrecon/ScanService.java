@@ -140,6 +140,16 @@ public class ScanService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        String cmd = CommanderLink.command(intent);
+        if ("preset".equals(cmd)) {
+            prefs.edit().putInt(KEY_PRESET, (preset(this) + 1) % PRESETS.length).apply();
+            if (running) applyPreset();
+        }
+        CommanderHost.note = "on".equals(cmd) && !running ? CommanderHost.cantScan(this) : null;
+        if (cmd != null && !running && (!cmd.equals("on") || CommanderHost.note != null)) {
+            quit();
+            return START_NOT_STICKY;
+        }
         try {
             Notification n = buildOngoing();
             if (Build.VERSION.SDK_INT >= 29) {
@@ -150,18 +160,19 @@ public class ScanService extends Service {
         } catch (Exception e) {
             store.wifiNote = "Could not start scanning: " + e.getMessage();
             store.notifyChanged();
+            CommanderHost.note = "Android blocked it. Open PocketRecon";
+            quit();
+            return START_NOT_STICKY;
+        }
+        if ("off".equals(cmd)) {                 // after startForeground: Android wants to see it before it goes
             stopSelf();
             return START_NOT_STICKY;
         }
 
         if (!running) {
-            int preset = prefs.getInt(KEY_PRESET, 0);
-            if (preset < 0 || preset >= PRESETS.length) preset = 0;
-            WIFI_INTERVAL = PRESET_WIFI[preset];
-            wifiIntervalNow = WIFI_INTERVAL;
-            bleMode = PRESET_BLE[preset];
-            gpsInterval = PRESET_GPS[preset];
+            loadPreset();
             running = true;
+            CommanderHost.since = System.currentTimeMillis();
             quiet.clear();
             Health.reset();
             store.scanning = true;
@@ -180,7 +191,53 @@ public class ScanService extends Service {
             h.postDelayed(bleCheck, BLE_CHECK);
             store.notifyChanged();
         }
+        CommanderLink.push(this);
+        CommanderLink.watch(this);
         return START_STICKY;
+    }
+
+    static int preset(Context c) {
+        int p = c.getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE).getInt(KEY_PRESET, 0);
+        return p >= 0 && p < PRESETS.length ? p : 0;
+    }
+
+    private void loadPreset() {
+        int p = preset(this);
+        WIFI_INTERVAL = PRESET_WIFI[p];
+        wifiIntervalNow = WIFI_INTERVAL;
+        bleMode = PRESET_BLE[p];
+        gpsInterval = PRESET_GPS[p];
+    }
+
+    /** A new preset while scanning (from PocketCommander's widget). */
+    private void applyPreset() {
+        loadPreset();
+        h.removeCallbacks(wifiTick);
+        h.postDelayed(wifiTick, WIFI_INTERVAL);
+        stopBle();
+        startBle();
+        stopGps();
+        startGps();
+    }
+
+    /**
+     * Stop when there's nothing to run. Android insists that a service started this way shows itself first, even
+     * just to say no, and "short service" is the type that needs no permission.
+     */
+    private void quit() {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIF_ID, buildOngoing(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE);
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIF_ID, buildOngoing(), 0);
+            } else {
+                startForeground(NOTIF_ID, buildOngoing());
+            }
+        } catch (Exception e) {
+            android.util.Log.w("PocketRecon", "quit", e);
+        }
+        stopSelf();
+        CommanderLink.push(this);
     }
 
     @Override
@@ -199,6 +256,7 @@ public class ScanService extends Service {
         store.notifyChanged();
         Health.stopped();
         stopForeground(STOP_FOREGROUND_REMOVE);
+        CommanderLink.push(this);
         super.onDestroy();
     }
 

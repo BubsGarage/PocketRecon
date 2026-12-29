@@ -32,6 +32,10 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <queries>
+        <package android:name="com.bubsgarage.pocketcommander" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -54,7 +58,7 @@
         <service
             android:name=".ScanService"
             android:exported="false"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location|shortService" />
 
         <!-- hands a downloaded update APK (cache/updates/) to Android's installer, read-only -->
         <provider
@@ -62,5 +66,10 @@
             android:authorities="${applicationId}.updates"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- tells PocketCommander (the HRL widget) what this app is doing; it turns everyone else away -->
+        <provider
+            android:name=".CommanderLink"
+            android:authorities="${applicationId}.commander"
+            android:exported="true" />
     </application>
 </manifest>

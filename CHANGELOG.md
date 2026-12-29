@@ -1,5 +1,9 @@
 # PocketRecon changelog
 
+## 1.3.0
+
+- Works with PocketCommander, the HRL widget app: start and stop a scan, change the scan preset, and see the counts, loose trackers, anything following you and the newest alert on the Home Screen.
+
 ## 1.2.0
 
 - **Safe mode** (CONFIG D): hides every name and address on screen, in exports and in reports, so screenshots are safe to share. Devices show as Wi-Fi #1A2B or Bluetooth #1A2B, and addresses keep only the maker prefix.
