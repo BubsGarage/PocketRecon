@@ -1,5 +1,12 @@
 # PocketRecon changelog
 
+## 1.4.0
+
+- **Radar** (SCAN 9): everything around you on a sweeping radar. Closer to the center is a stronger signal, blips light up as the sweep passes and dim as a device goes quiet, and anything following you pulses. Tap a blip to open it. The spot around the circle isn't a direction: a phone can't tell where a signal comes from.
+- **Drone radar:** drones broadcast their own position, so this one shows their real direction and distance, and the pilot's.
+- PocketCommander shows a small radar in its PocketRecon card.
+- The HRL logo's top stripe is the right shade in every theme.
+
 ## 1.3.0
 
 - Works with PocketCommander, the HRL widget app: start and stop a scan, change the scan preset, and see the counts, loose trackers, anything following you and the newest alert on the Home Screen.

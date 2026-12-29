@@ -123,7 +123,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
     private HrlTheme theme;
     private boolean crt;
     private Typeface regular, bold;
-    private TermView body, footer;
+    private TermView body, footer, below;
+    private RadarView radar;
     private ScrollView scroll;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayDeque<String> stack = new ArrayDeque<>();
@@ -191,7 +192,22 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setBackgroundColor(Color.BLACK);
         body = new TermView(this, regular, bold);
-        scroll.addView(body, new FrameLayout.LayoutParams(
+        // the radar page is text, the radar, then more text; every other page is just the first
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        page.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        radar = new RadarView(this, bold);
+        radar.onPick = this::radarPick;
+        radar.setVisibility(View.GONE);
+        page.addView(radar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        below = new TermView(this, regular, bold);
+        below.setVisibility(View.GONE);
+        page.addView(below, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         footer = new TermView(this, regular, bold);
@@ -284,7 +300,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         if (booting || renderQueued) return;
         if (!(screen.equals("main") || screen.startsWith("list:") || screen.startsWith("dev:") || screen.equals("cats")
                 || screen.equals("mine") || screen.startsWith("find:") || screen.equals("follow")
-                || screen.startsWith("ssid:") || screen.equals("health"))) return;
+                || screen.startsWith("ssid:") || screen.equals("health") || screen.equals("radar"))) return;
         renderQueued = true;
         handler.postDelayed(() -> {
             renderQueued = false;
@@ -318,6 +334,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         else if (screen.equals("follow")) buildFollowing(rows, imgs);
         else if (screen.startsWith("ssid:")) buildSsid(rows, imgs, screen.substring(5));
         else if (screen.equals("health")) buildHealth(rows, imgs);
+        else if (screen.equals("radar")) buildRadar(rows, imgs);
         else if (screen.equals("mutes")) buildMutes(rows, imgs);
         else if (screen.equals("base")) buildBaselines(rows, imgs);
         else if (screen.startsWith("pickcat:")) buildPickCategory(rows, imgs, screen.substring(8));
@@ -328,7 +345,13 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         body.setTheme(theme, crt);
         body.setMinRows(0);
         body.setContent(rows, imgs);
-        if (screen.startsWith("find:")) {
+        boolean onRadar = screen.equals("radar");
+        radar.setVisibility(onRadar ? View.VISIBLE : View.GONE);
+        below.setVisibility(onRadar ? View.VISIBLE : View.GONE);
+        if (onRadar && store.scanning) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            handler.removeCallbacks(beepLoop);
+        } else if (screen.startsWith("find:")) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             handler.removeCallbacks(beepLoop);
             handler.post(beepLoop);
@@ -547,6 +570,10 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         String hs = Health.status(ScanService.wifiIntervalNow);
         sc.add(item(sS, 8, "Scan health", SEC0, "[" + hs + "]",
                 hs.equals(Health.HEALTHY) ? HOT : hs.equals(Health.STOPPED) ? DIM : ALERT, c -> go("health")));
+        sc.add(item(sS, 9, "Radar", SEC0, "[" + (run ? "SWEEPING" : "OFF") + "]", run ? HOT : DIM, c -> {
+            picked = new ArrayList<>();
+            go("radar");
+        }));
         section(rows, sS, 'S', "SCAN", sc);
 
         // [A] ATAK
@@ -2036,6 +2063,156 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                         });
                     }
                 }).show();
+    }
+
+    // ---------------------------------------------------------------- radar
+
+    static final String KEY_RADAR_DRONES = "radarDrones";    // the drone radar, with real directions
+    private static final int RADAR_MAX = 150;                 // blips drawn, strongest first
+    private List<String> picked = new ArrayList<>();          // devices under the last tap, when there were several
+
+    private void radarPick(List<String> keys) {
+        if (keys.size() == 1) {
+            go("dev:" + keys.get(0));
+            return;
+        }
+        picked = keys;
+        render(false);
+        if (keys.size() > 1) showMessage(keys.size() + " devices there. Pick one below the radar", HOT);
+    }
+
+    private void buildRadar(List<TermView.Row> rows, List<TermView.Img> imgs) {
+        boolean run = store.scanning, drones = prefs.getBoolean(KEY_RADAR_DRONES, false);
+        List<RadarDraw.Blip> blips = new ArrayList<>();
+        List<Device> on = new ArrayList<>();                  // what's drawn, strongest or nearest first
+        String[] rings = drones ? droneBlips(blips, on) : signalBlips(blips, on);
+        pageHeader(rows, imgs, drones ? "DRONE RADAR" : "RADAR", on.size() + (drones ? on.size() == 1 ? " drone" : " drones" : " in range")
+                + "  ·  " + (run ? "scanning" : "scanner off")
+                + (!drones && catMode() != 0 ? "  ·  filtered" : "") + (!drones && newOnly() ? "  ·  new only" : ""));
+        radar.show(theme, blips, rings, drones, run);
+        radar.setContentDescription(on.size() + (drones ? " drones" : " devices") + " on the radar. They're listed below it.");
+
+        List<TermView.Row> c = new ArrayList<>();
+        c.add(new TermView.Row().noPress());
+        c.add(button(run ? "Stop scanner" : "Start scanner", HOT, this::toggleScan));
+        c.add(button("Show: " + (drones ? "DRONES (real directions)" : "EVERYTHING (by signal)"), SEC0, () -> {
+            prefs.edit().putBoolean(KEY_RADAR_DRONES, !drones).apply();
+            picked = new ArrayList<>();
+            render(false);
+        }));
+        if (!drones) c.add(button("Categories: " + fit(filterSummary(), W - 22), catMode() == 0 ? SEC0 : HOT, () -> go("cats")));
+        c.add(new TermView.Row().noPress());
+
+        TermView.Row k = new TermView.Row();
+        if (!drones) k.add("■", RADAR_TOK[RadarDraw.WIFI]).add(" Wi-Fi  ", SEC0, false).add("●", RADAR_TOK[RadarDraw.BLE]).add(" BT  ", SEC0, false)
+                .add("▲", RADAR_TOK[RadarDraw.TRACKER]).add(" Tracker  ", SEC0, false).add("◆", RADAR_TOK[RadarDraw.DRONE]).add(" Drone", SEC0, false);
+        else k.add("◆", RADAR_TOK[RadarDraw.DRONE]).add(" Drone   ", SEC0, false).add("×", RADAR_TOK[RadarDraw.PILOT]).add(" Its pilot", SEC0, false);
+        c.add(k.noPress());
+        c.add(new TermView.Row().add("Pulsing ring", ALERT).add(drones ? " = declared an emergency" : " = following you", SEC0, false).noPress());
+        if (!drones) c.add(new TermView.Row().add("Hollow", HOT).add(" = one of My devices", SEC0, false).noPress());
+        c.add(new TermView.Row().noPress());
+        for (String l : wrap(drones
+                ? "North is up, and these directions are real: drones broadcast their own position."
+                + (store.hasFix() ? "" : " Waiting for a GPS fix to know where you are.")
+                : "Closer to the center = stronger signal. The spot around the circle is NOT a direction: a phone can't "
+                + "tell where a signal comes from. Use Find this device to walk to one.", W)) {
+            c.add(new TermView.Row().add(l, drones && !store.hasFix() ? ALERT : DIM, false).noPress());
+        }
+        c.add(new TermView.Row().noPress());
+
+        List<Device> list = new ArrayList<>();
+        for (String key : picked) {
+            Device d = findDevice(key);
+            if (d != null) list.add(d);
+        }
+        boolean tapped = !list.isEmpty();
+        if (!tapped) list = on.subList(0, Math.min(5, on.size()));
+        if (!list.isEmpty()) {
+            String t = tapped ? "── WHERE YOU TAPPED " : drones ? "── NEAREST " : "── STRONGEST ";
+            c.add(new TermView.Row().add(t + rep('─', W - t.length()), SEC0).noPress());
+            for (Device d : list) addDeviceRows(c, d);
+            if (tapped) c.add(button("Back to the " + (drones ? "nearest" : "strongest"), DIM, () -> {
+                picked = new ArrayList<>();
+                render(false);
+            }));
+        } else {
+            c.add(new TermView.Row().add(!run ? "Start the scanner to see something." : drones ? "No drones heard." : "Listening. Nothing heard yet.", DIM).noPress());
+        }
+        c.add(new TermView.Row().noPress());
+        List<TermView.Row> lower = new ArrayList<>();
+        lower.add(new TermView.Row());
+        frame(lower, c);
+        below.setTheme(theme, crt);
+        below.setContent(lower, null);
+    }
+
+    private static final int[] RADAR_TOK = {HOT, STN, ALERT, SUB, SUB};      // same colours as RadarDraw.color
+
+    private String[] signalBlips(List<RadarDraw.Blip> blips, List<Device> on) {
+        long now = System.currentTimeMillis();
+        for (Device d : filtered("all")) if (now - d.lastSeen <= STALE_MS) on.add(d);
+        Collections.sort(on, (a, b) -> Integer.compare(b.rssi, a.rssi));
+        for (int i = 0; i < Math.min(RADAR_MAX, on.size()); i++) {
+            Device d = on.get(i);
+            RadarDraw.Blip b = new RadarDraw.Blip();
+            b.key = b.device = d.key;
+            b.kind = kind(d);
+            b.deg = RadarMath.spotDegrees(d.key);
+            // signal jumps around from one packet to the next: the average of the last few seconds is steadier
+            int avg = d.avgSince(now - 8000);
+            b.r = b.target = RadarMath.signalRadius(avg == Integer.MIN_VALUE ? d.rssi : avg);
+            // Wi-Fi only updates when Android lets a scan through, so it gets longer before it dims
+            b.fade = RadarMath.fade(now - d.lastSeen, d.type == Device.WIFI ? 40_000 : 12_000, STALE_MS);
+            b.mine = MyDevices.isMine(d.key);
+            b.alert = !b.mine && (d.following || d.trackerWithYou) && !Watchlist.isSilenced(d);
+            blips.add(b);
+        }
+        return RadarMath.RINGS;
+    }
+
+    static int kind(Device d) {
+        return d.rid != null ? RadarDraw.DRONE : d.trackerSince > 0 ? RadarDraw.TRACKER
+                : d.type == Device.WIFI ? RadarDraw.WIFI : RadarDraw.BLE;
+    }
+
+    /** Drones and pilots by their own broadcast positions, north up. Returns the ring labels. */
+    private String[] droneBlips(List<RadarDraw.Blip> blips, List<Device> on) {
+        long now = System.currentTimeMillis();
+        boolean fix = store.hasFix();
+        final double lat = store.phoneLat, lon = store.phoneLon;
+        double far = 0;
+        for (Device d : store.snapshot()) {
+            if (d.rid == null || now - d.lastSeen > STALE_MS) continue;
+            on.add(d);
+            if (fix && d.rid.hasPos()) far = Math.max(far, ScanService.distM(lat, lon, d.rid.lat, d.rid.lon));
+            if (fix && d.rid.hasPilot()) far = Math.max(far, ScanService.distM(lat, lon, d.rid.opLat, d.rid.opLon));
+        }
+        double range = RadarMath.range(far);
+        if (fix) {
+            Collections.sort(on, (a, b) -> Double.compare(droneDist(a, lat, lon), droneDist(b, lat, lon)));
+            for (Device d : on) {
+                if (d.rid.hasPos()) blips.add(real(d, RadarDraw.DRONE, d.rid.lat, d.rid.lon, lat, lon, range, now - d.rid.locAt));
+                if (d.rid.hasPilot()) blips.add(real(d, RadarDraw.PILOT, d.rid.opLat, d.rid.opLon, lat, lon, range, now - d.rid.opAt));
+            }
+        }
+        return new String[]{RemoteId.dist(range / 2), RemoteId.dist(range)};
+    }
+
+    private static double droneDist(Device d, double lat, double lon) {
+        return d.rid.hasPos() ? ScanService.distM(lat, lon, d.rid.lat, d.rid.lon) : Double.MAX_VALUE;
+    }
+
+    private static RadarDraw.Blip real(Device d, int kind, double lat, double lon, double myLat, double myLon, double range, long age) {
+        RadarDraw.Blip b = new RadarDraw.Blip();
+        b.key = d.key + (kind == RadarDraw.PILOT ? "/pilot" : "");
+        b.device = d.key;
+        b.kind = kind;
+        b.deg = RadarMath.bearing(myLat, myLon, lat, lon);
+        b.r = b.target = Math.min(1, ScanService.distM(myLat, myLon, lat, lon) / range);
+        b.fade = RadarMath.fade(age, 12_000, STALE_MS);
+        b.mine = MyDevices.isMine(d.key);
+        b.alert = kind == RadarDraw.DRONE && d.rid.emergency();
+        return b;
     }
 
     // ---------------------------------------------------------------- finder

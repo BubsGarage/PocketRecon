@@ -13,8 +13,8 @@ package com.bubsgarage.pocketrecon;
  */
 final class HelpText {
 
-    static final String[] IDS = {"quick", "list", "cats", "watch", "finder", "follow", "drones", "baseline", "atak", "logs", "limits", "battery", "check", "about"};
-    static final String[] MENU = {"Quick start", "Reading the list", "Categories & rules", "Watchlist & alerts", "Finder mode",
+    static final String[] IDS = {"quick", "list", "cats", "watch", "radar", "finder", "follow", "drones", "baseline", "atak", "logs", "limits", "battery", "check", "about"};
+    static final String[] MENU = {"Quick start", "Reading the list", "Categories & rules", "Watchlist & alerts", "Radar", "Finder mode",
             "Following check", "Drones (Remote ID)", "Baselines", "ATAK", "Logs & export",
             "What Android allows", "Battery & background", "System check", "About"};
 
@@ -24,6 +24,7 @@ final class HelpText {
             case "list": return "THE LIST";
             case "cats": return "CATEGORIES";
             case "watch": return "WATCHLIST";
+            case "radar": return "RADAR";
             case "finder": return "FINDER";
             case "follow": return "FOLLOWING";
             case "drones": return "DRONES";
@@ -43,6 +44,7 @@ final class HelpText {
             case "list": return "What each line means";
             case "cats": return "Sort devices into groups, filter, make rules";
             case "watch": return "Get alerted when something shows up";
+            case "radar": return "Everything around you on one sweep";
             case "finder": return "Walk to a device: beeps faster when closer";
             case "follow": return "Is something moving with you?";
             case "drones": return "Where a drone and its pilot are";
@@ -62,6 +64,7 @@ final class HelpText {
             case "list": return LIST;
             case "cats": return CATS;
             case "watch": return WATCH;
+            case "radar": return RADAR;
             case "finder": return FINDER;
             case "follow": return FOLLOW;
             case "drones": return DRONES;
@@ -74,6 +77,25 @@ final class HelpText {
             default: return new String[]{""};
         }
     }
+
+    private static final String[] RADAR = {
+            "SCAN 9 Radar puts everything heard in the last 2 minutes on a sweeping radar. Tap a blip to open it.",
+            "",
+            "# HOW TO READ IT",
+            "- Closer to the center = a stronger signal, which usually means closer to you. Walls and a body in the way weaken it.",
+            "- Every device keeps its own spot around the circle, so it's easy to follow.",
+            "- Blips dim as a device goes quiet, and drop off after 2 minutes.",
+            "- Square = Wi-Fi, circle = Bluetooth, triangle = a tracker away from its owner, diamond = drone.",
+            "- A pulsing ring = it's following you. Hollow = one of My devices.",
+            "! The spot around the circle is NOT a direction. A phone can tell how strong a signal is, but not where it "
+                    + "comes from. To walk to a device, open it and use Find this device.",
+            "",
+            "# DRONES",
+            "Tap Show to switch to the drone radar. Drones broadcast their own position, so that one is real: north is "
+                    + "up, and the rings are distance from you. An x marks the pilot. It needs a GPS fix.",
+            "",
+            "> The category filter and NEW ONLY work here too. The screen stays on while the radar sweeps.",
+    };
 
     private static final String[] QUICK = {
             "PocketRecon lists the Wi-Fi access points and Bluetooth LE devices your phone can hear. "

@@ -18,6 +18,7 @@ Get the latest `PocketRecon-x.y.z.apk` from [Releases](https://github.com/BubsGa
 - **Tracker alert:** a tracker away from its owner that stays with you for 10+ minutes while you move gets an alert. On by default.
 - **Following check:** anything heard at 3+ places spread over 1 km within an hour is flagged as following you.
 - **28 categories** from over 320 built-in rules, safety first: trackers, emergency vehicles, CCTV & ALPR, drones, fleet, hacking tools, tactical gear, then everything else A to Z. Each section says what's in it.
+- **Radar:** a sweeping radar of everything in range, by signal strength, plus a drone radar with real directions and distances.
 - **Finder mode:** walk to a device with a big signal readout and a beep that speeds up as you get closer.
 - **Watchlist:** alert on an address, a vendor prefix, a word, or a whole category (`cat:Drones`).
 - **My devices:** nickname your own gear; it never alerts. Optionally get an alert when one goes quiet, like a bag tracker left behind.

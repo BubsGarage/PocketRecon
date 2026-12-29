@@ -8,6 +8,8 @@ import android.os.Bundle;
 
 /** What PocketRecon tells PocketCommander. */
 final class CommanderHost implements CommanderLink.Host {
+    private static final int RADAR = 24;
+
     /** When this scan started (0 = not scanning). */
     static volatile long since;
     /** Why the last start from the widget didn't work, or null. */
@@ -31,6 +33,7 @@ final class CommanderHost implements CommanderLink.Host {
         out.putInt("ble", ble);
         out.putInt("trackers", trackers);
         out.putInt("following", following);
+        if (on) out.putString("radar", radar(s));
         String a = s.lastAlert;
         if (a != null) {
             int bar = a.indexOf(" | ");
@@ -47,6 +50,22 @@ final class CommanderHost implements CommanderLink.Host {
         out.putParcelable("on", CommanderLink.button(c, ScanService.class, "on"));
         out.putParcelable("off", CommanderLink.button(c, ScanService.class, "off"));
         out.putParcelable("cmd.preset", CommanderLink.button(c, ScanService.class, "preset"));
+    }
+
+    /** The strongest devices as "degrees,percent of the way out,kind;...", rounded so small signal wobbles don't count as news. */
+    private static String radar(DeviceStore s) {
+        long now = System.currentTimeMillis();
+        java.util.List<Device> l = new java.util.ArrayList<>();
+        for (Device d : s.snapshot()) if (now - d.lastSeen < 60_000) l.add(d);
+        l.sort((a, b) -> Integer.compare(b.rssi, a.rssi));
+        StringBuilder t = new StringBuilder();
+        for (Device d : l.subList(0, Math.min(RADAR, l.size()))) {
+            boolean alert = (d.following || d.trackerWithYou) && !MyDevices.isMine(d.key);
+            t.append(Math.round(RadarMath.spotDegrees(d.key))).append(',')
+                    .append(Math.round(RadarMath.signalRadius(d.rssi) * 20) * 5).append(',')
+                    .append(alert ? 9 : MainActivity.kind(d)).append(';');
+        }
+        return t.toString();
     }
 
     /** Why a scan can't start from the widget, or null. The app itself asks for these. */

@@ -14,7 +14,7 @@ final class Logos {
 
     // original artwork colours -> theme roles
     private static final int[] REF = {0xFFFFFF, 0xE8452C, 0xF28C28, 0xF5C518, 0xBDBDBD};
-    private static final int[] ROLE = {HrlTheme.HOT, HrlTheme.LOGO3, HrlTheme.LOGO2, HrlTheme.LOGO1, HrlTheme.SUB};
+    private static final int[] ROLE = {HrlTheme.HOT, HrlTheme.LOGO4, HrlTheme.LOGO2, HrlTheme.LOGO1, HrlTheme.SUB};
 
     private static Bitmap logoSrc, badgeSrc, logo, badge;
     private static String tintedFor;
