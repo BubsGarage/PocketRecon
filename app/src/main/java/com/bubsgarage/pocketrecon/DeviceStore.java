@@ -24,6 +24,9 @@ public final class DeviceStore {
     public volatile long lastWifiResults;
     public volatile String lastAlert;
     public volatile long lastAlertTime;
+    /** What kind of alert it was (watch, follow, tracker, drone, quiet) and which device, for the home banner. */
+    public volatile String lastAlertKind = "watch";
+    public volatile String lastAlertKey;
 
     // the phone's own position (NaN until a GPS fix)
     public volatile double phoneLat = Double.NaN, phoneLon = Double.NaN;

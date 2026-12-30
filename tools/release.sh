@@ -13,6 +13,8 @@ REPO="BubsGarage/PocketRecon"
 KEY="$HOME/keys/pocketrecon-release.jks"
 ALIAS="pocketrecon"
 
+OS=$(uname -s)
+
 say()  { printf '\n\033[1;33m== %s\033[0m\n' "$*"; }
 die()  { printf '\n\033[1;31m!! %s\033[0m\n' "$*" >&2; exit 1; }
 
@@ -38,7 +40,33 @@ fi
 PUBLISH=0
 [ "${1:-}" = "--publish" ] && PUBLISH=1
 
-[ -f keystore.properties ] || die "No keystore.properties. Run: tools/release.sh --make-key"
+[ -f keystore.properties ] || die "No keystore.properties. Copy it from your other computer, or run: tools/release.sh --make-key"
+
+# keystore.properties made on another computer points at that computer's home folder (/home/... vs /Users/...).
+# If its key path doesn't exist here but ~/keys has the key, point it there.
+STORE=$(sed -n 's/^storeFile=//p' keystore.properties | head -1)
+if [ ! -f "$STORE" ]; then
+    [ -f "$KEY" ] || die "Signing key not found at $STORE or $KEY. Copy pocketrecon-release.jks into ~/keys first."
+    say "Pointing keystore.properties at $KEY"
+    tmp=$(mktemp); sed "s#^storeFile=.*#storeFile=$KEY#" keystore.properties > "$tmp" && cat "$tmp" > keystore.properties && rm -f "$tmp"
+fi
+
+# ------------------------------------------------------------------ Java and the Android SDK (Linux or macOS)
+if [ "$OS" = "Darwin" ]; then
+    SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+    JBR="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
+        [ -x "$JBR/bin/java" ] || die "No Java found. Install Android Studio (it brings its own Java) or set JAVA_HOME."
+        export JAVA_HOME="$JBR"
+    fi
+else
+    SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+    # a stale JAVA_HOME breaks Gradle; drop it if it doesn't point at a real Java
+    if [ -n "${JAVA_HOME:-}" ] && [ ! -x "${JAVA_HOME}/bin/java" ]; then unset JAVA_HOME; fi
+fi
+[ -d "$SDK" ] || die "Android SDK not found at $SDK. Open Android Studio once, or set ANDROID_HOME."
+[ -f local.properties ] && grep -q "^sdk.dir=$SDK\$" local.properties || echo "sdk.dir=$SDK" > local.properties
+export PATH="$SDK/platform-tools:$PATH"
 VER=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' app/build.gradle | head -1)
 [ -n "$VER" ] || die "Couldn't read versionName from app/build.gradle"
 APK="PocketRecon-$VER.apk"
@@ -53,11 +81,12 @@ fi
 
 # ------------------------------------------------------------------ build, sign, check
 say "Building the signed release"
-unset JAVA_HOME
+chmod +x gradlew
 ./gradlew --quiet clean assembleRelease
 OUT=app/build/outputs/apk/release/app-release.apk
 [ -f "$OUT" ] || die "No signed APK came out. Check keystore.properties."
-SIGNER=$(ls -d "$HOME"/Android/Sdk/build-tools/*/ 2>/dev/null | sort -V | tail -1)apksigner
+SIGNER=$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)apksigner
+[ -x "$SIGNER" ] || die "apksigner not found in $SDK/build-tools. Install Build-Tools in Android Studio's SDK Manager."
 "$SIGNER" verify --print-certs "$OUT" | head -3
 cp "$OUT" "$APK"
 say "Built $APK ($(du -h "$APK" | cut -f1))"
@@ -70,7 +99,10 @@ if [ $PUBLISH -eq 0 ]; then
 fi
 
 # ------------------------------------------------------------------ GitHub
-command -v gh >/dev/null || die "Install the GitHub CLI first: sudo apt install gh && gh auth login"
+if ! command -v gh >/dev/null; then
+    [ "$OS" = "Darwin" ] && die "Install the GitHub CLI first: brew install gh && gh auth login"
+    die "Install the GitHub CLI first: sudo apt install gh && gh auth login"
+fi
 [ -d .git ] || { say "Starting the git repo"; git init -q -b main; }
 git add -A
 git diff --cached --quiet || git commit -q -m "PocketRecon $VER"

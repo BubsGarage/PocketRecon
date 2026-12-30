@@ -573,8 +573,7 @@ public class ScanService extends Service {
         String title = "Watchlist: " + m;
         String body = (d.type == Device.WIFI ? "Wi-Fi " : "BLE ") + d.label()
                 + "  " + d.address + "  " + d.rssi + " dBm";
-        store.lastAlert = title + " | " + body;
-        store.lastAlertTime = now;
+        recordAlert("watch", d.key, title, body);
         sendToTak(this, d, "WATCH");
 
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -710,8 +709,7 @@ public class ScanService extends Service {
         String title = "Following you? " + label;
         String body = "Heard at " + recent.size() + " places over " + String.format(Locale.US, "%.1f", span / 1000)
                 + " km in the last hour. " + d.address;
-        store.lastAlert = title + " | " + body;
-        store.lastAlertTime = now;
+        recordAlert("follow", d.key, title, body);
         notifyAlert(title, body);
     }
 
@@ -728,6 +726,14 @@ public class ScanService extends Service {
                 return;
             }
         }
+    }
+
+    /** Remembers the latest alert for the home banner (kind decides its title and where a tap goes). */
+    private void recordAlert(String kind, String key, String title, String body) {
+        store.lastAlertKind = kind;
+        store.lastAlertKey = key;
+        store.lastAlert = title + " | " + body;
+        store.lastAlertTime = System.currentTimeMillis();
     }
 
     // ---------------------------------------------------------------- drones
@@ -753,8 +759,7 @@ public class ScanService extends Service {
             r.emergAlerted = true;
             String title = "Drone emergency: " + id;
             String body = "It's broadcasting an emergency." + droneWhere(r);
-            store.lastAlert = title + " | " + body;
-            store.lastAlertTime = now;
+            recordAlert("drone", d.key, title, body);
             notifyAlert(title, body);
             return;
         }
@@ -764,8 +769,7 @@ public class ScanService extends Service {
         r.alertAt = now;
         String title = "Drone within " + DRONE_RANGE_NAMES[ri].toLowerCase(Locale.US) + ": " + id;
         String body = RemoteId.dist(m) + " away" + droneWhere(r);
-        store.lastAlert = title + " | " + body;
-        store.lastAlertTime = now;
+        recordAlert("drone", d.key, title, body);
         notifyAlert(title, body);
     }
 
@@ -872,8 +876,7 @@ public class ScanService extends Service {
             String title = "Gone quiet: " + name;
             String body = "Not heard for " + ((now - q[1]) / 60_000) + " min. Last heard at "
                     + new java.text.SimpleDateFormat("h:mm a", Locale.US).format(new java.util.Date(q[1])) + ".";
-            store.lastAlert = title + " | " + body;
-            store.lastAlertTime = now;
+            recordAlert("quiet", key, title, body);
             notifyAlert(title, body);
         }
     }
@@ -920,8 +923,7 @@ public class ScanService extends Service {
         String title = "Tracker with you: " + what;
         String body = "Away from its owner, heard for " + (with / 60_000) + " min while you moved "
                 + String.format(Locale.US, "%.1f", moved / 1000) + " km. Open PocketRecon and use Find this device.";
-        store.lastAlert = title + " | " + body;
-        store.lastAlertTime = now;
+        recordAlert("tracker", d.key, title, body);
         notifyAlert(title, body);
     }
 

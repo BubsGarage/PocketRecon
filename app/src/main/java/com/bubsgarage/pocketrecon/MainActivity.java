@@ -135,7 +135,10 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
     private long messageUntil = 0;
 
     private String find = "";                         // list filter, this session only
-    private long seenAlertTime = 0;                   // last watch hit the user has looked at
+    private long seenAlertTime = 0;                   // last alert the user has looked at or dismissed
+    private static final String KEY_SEEN_ALERT = "seenAlert";
+    /** The home banner goes away on its own after this long; the alert stays under LAST HIT and in the lists. */
+    private static final long ALERT_BANNER_MS = 15 * 60_000L;
     private boolean renderQueued = false;
 
     // boot animation state
@@ -153,6 +156,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        seenAlertTime = prefs.getLong(KEY_SEEN_ALERT, 0);
         String tn;
         try {
             tn = prefs.getString(KEY_THEME, HrlTheme.DEFAULT);
@@ -486,13 +490,27 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
             rows.add(new TermView.Row());
         }
 
-        // watchlist hit banner, until it's looked at
-        if (store.lastAlert != null && store.lastAlertTime > seenAlertTime) {
-            TermView.Row ar = center("► WATCH HIT · TAP TO VIEW ◄", ALERT, true);
-            ar.tap = c -> { seenAlertTime = store.lastAlertTime; go("list:watch"); };
+        // latest alert banner: until it's looked at or dismissed, for 15 minutes at most
+        if (store.lastAlert != null && store.lastAlertTime > seenAlertTime
+                && System.currentTimeMillis() - store.lastAlertTime < ALERT_BANNER_MS) {
+            String kind = store.lastAlertKind == null ? "watch" : store.lastAlertKind;
+            String head;
+            switch (kind) {
+                case "follow": head = "FOLLOWING ALERT"; break;
+                case "tracker": head = "TRACKER ALERT"; break;
+                case "drone": head = "DRONE ALERT"; break;
+                case "quiet": head = "GONE QUIET"; break;
+                default: head = "WATCH HIT"; break;
+            }
+            TermView.Row ar = center("► " + head + " · TAP TO VIEW ◄", ALERT, true);
+            ar.tap = c -> { markAlertSeen(); openAlert(); };
             ar.pressTok = SEC0;
             rows.add(ar);
             for (String l : wrap(store.lastAlert, COLS - 4)) rows.add(center(l, ALERT, false));
+            TermView.Row dr = center("[ DISMISS ]", SUB, true);
+            dr.tap = c -> { markAlertSeen(); render(false); };
+            dr.pressTok = SEC0;
+            rows.add(dr);
             rows.add(new TermView.Row());
         }
 
@@ -595,7 +613,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         List<TermView.Row> wl = new ArrayList<>();
         wl.add(item(sW, 1, "Watchlist", SEC0, "[" + entries + "]", HOT, c -> go("watch")));
         wl.add(item(sW, 2, "Watch hits", SEC0, "[" + hits + "]", hits > 0 ? ALERT : HOT, c -> {
-            seenAlertTime = store.lastAlertTime;
+            markAlertSeen();
             go("list:watch");
         }));
         wl.add(item(sW, 3, "Add entry", SEC0, null, HOT, c -> addWatchEntry()));
@@ -766,11 +784,49 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         return r;
     }
 
+    private void markAlertSeen() {
+        seenAlertTime = store.lastAlertTime;
+        prefs.edit().putLong(KEY_SEEN_ALERT, seenAlertTime).apply();
+    }
+
+    /** Opens the page that goes with the latest alert. */
+    private void openAlert() {
+        String kind = store.lastAlertKind == null ? "watch" : store.lastAlertKind;
+        String key = store.lastAlertKey;
+        boolean have = key != null && findDevice(key) != null;
+        switch (kind) {
+            case "follow": go("follow"); break;
+            case "tracker": go(have ? "dev:" + key : "follow"); break;
+            case "drone": go(have ? "dev:" + key : "list:all"); break;
+            case "quiet": go("mine"); break;
+            default: go("list:watch"); break;
+        }
+    }
+
+    /** Cuts a row down to n characters, so nothing spills past the frame. */
+    private static TermView.Row clip(TermView.Row c, int n) {
+        if (c.length() <= n) return c;
+        TermView.Row r = new TermView.Row();
+        int left = n;
+        for (TermView.Span sp : c.spans) {
+            if (left <= 0) break;
+            String t = sp.text.length() <= left ? sp.text : sp.text.substring(0, Math.max(0, left - 1)) + "…";
+            r.spans.add(new TermView.Span(t, sp.tok, sp.bold, sp.inv, sp.rgb));
+            left -= t.length();
+        }
+        r.tap = c.tap;
+        r.pressFrom = c.pressFrom;
+        r.pressTo = c.pressTo;
+        r.pressTok = c.pressTok;
+        return r;
+    }
+
     /** Wraps content rows (each at most W wide) in the double-line HRL frame. */
     private void frame(List<TermView.Row> rows, List<TermView.Row> content) {
         rows.add(new TermView.Row().add("╔═╡", FRAME).add(" HRL ", HOT, true, true).add("╞", FRAME)
                 .add("▰", LOGO3).add("▰", LOGO2).add("▰", LOGO1).add(rep('═', COLS - 13) + "╗", FRAME));
-        for (TermView.Row c : content) {
+        for (TermView.Row c0 : content) {
+            TermView.Row c = clip(c0, W);
             TermView.Row r = new TermView.Row().add("║ ", FRAME);
             r.spans.addAll(c.spans);
             r.add(spaces(Math.max(0, COLS - 3 - c.length())), FRAME).add("║", FRAME);
@@ -1542,7 +1598,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                 c.add(new TermView.Row().add(l, DIM, false).noPress());
             }
         } else {
-            c.add(new TermView.Row().add("Tap a rule to edit, switch off or delete it.", DIM, false).noPress());
+            for (String l : wrap("Tap a rule to edit, switch off or delete it.", W)) c.add(new TermView.Row().add(l, DIM, false).noPress());
             c.add(new TermView.Row().noPress());
             for (int i = 0; i < mine.size(); i++) {
                 final int idx = i;
@@ -2371,7 +2427,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         }
         c.add(new TermView.Row().noPress());
         if (list.isEmpty()) {
-            c.add(new TermView.Row().add("Nothing has been heard in more than one place yet.", DIM, false).noPress());
+            for (String l : wrap("Nothing has been heard in more than one place yet.", W))
+                c.add(new TermView.Row().add(l, DIM, false).noPress());
         }
         long now = System.currentTimeMillis();
         for (Device d : list) {
@@ -2836,7 +2893,8 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
                     return true;
                 })));
         c.add(new TermView.Row().noPress());
-        if (rules.isEmpty()) c.add(new TermView.Row().add("No mute rules yet. Open a device and pick Mute everything like this.", DIM, false).noPress());
+        if (rules.isEmpty()) for (String l : wrap("No mute rules yet. Open a device and pick Mute everything like this.", W))
+            c.add(new TermView.Row().add(l, DIM, false).noPress());
         long now = System.currentTimeMillis();
         for (final String r : rules) {
             int n = 0;
@@ -3134,7 +3192,7 @@ public class MainActivity extends Activity implements DeviceStore.Listener {
         c.add(new TermView.Row().noPress());
         c.add(button("Add entry", HOT, this::addWatchEntry));
         c.add(button("Watch a category", HOT, () -> go("pickcat:watch")));
-        c.add(button("Watch hits", SEC0, () -> { seenAlertTime = store.lastAlertTime; go("list:watch"); }));
+        c.add(button("Watch hits", SEC0, () -> { markAlertSeen(); go("list:watch"); }));
         int muted = Watchlist.mutedCount();
         if (muted > 0) c.add(button("Unmute all (" + muted + ")", SEC0, this::unmuteAll));
         c.add(new TermView.Row().noPress());

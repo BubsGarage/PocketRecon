@@ -27,3 +27,10 @@ tools/release.sh --make-key              # makes ~/keys/pocketrecon-release.jks 
    The first time, this also creates the public repo `BubsGarage/PocketRecon`.
 
 Phones with a debug build (from `assembleDebug`) have to uninstall PocketRecon once before installing a release build, because the signing keys differ.
+
+
+## Building on a Mac
+
+Install Android Studio and open it once so it downloads the SDK (into `~/Library/Android/sdk`), then `brew install gh && gh auth login`.
+Copy the signing key and `keystore.properties` from your Linux machine: the key goes in `~/keys/pocketrecon-release.jks`, and
+`keystore.properties` goes in the project folder. `tools/release.sh` points it at the Mac path by itself, and uses Android Studio's Java.

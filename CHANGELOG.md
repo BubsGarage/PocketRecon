@@ -1,5 +1,11 @@
 # PocketRecon changelog
 
+## 1.4.1
+
+- **Home alert banner fixed:** it no longer stays up for hours. It names the kind of alert (watch hit, following, tracker, drone, gone quiet), opens the right page when tapped, has a Dismiss button, and goes away on its own after 15 minutes. The alert is still under LAST HIT and in the lists.
+- **No more text running off the screen:** long lines on the Following, rules and mute rules pages wrap, and every framed page now cuts off anything too wide.
+- Builds on macOS as well as Linux: the release script finds Android Studio's Java and the Mac SDK, and fixes a keystore.properties copied from another computer.
+
 ## 1.4.0
 
 - **Radar** (SCAN 9): everything around you on a sweeping radar. Closer to the center is a stronger signal, blips light up as the sweep passes and dim as a device goes quiet, and anything following you pulses. Tap a blip to open it. The spot around the circle isn't a direction: a phone can't tell where a signal comes from.
